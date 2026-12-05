@@ -24,23 +24,17 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
-        window.decorView.systemUiVisibility = 0
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
             setPadding(dp(22), dp(26), dp(22), dp(14))
         }
-
         val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(content)
 
-        content.addView(text("MELODIFY", 14f, accent, true).apply {
-            letterSpacing = 0.22f
-        })
+        content.addView(text("MELODIFY", 14f, accent, true).apply { letterSpacing = 0.22f })
         content.addView(text("Music, your way.", 30f, Color.WHITE, true), margin(0, 8, 0, 4))
         content.addView(text("Discover a sound that feels like you.", 14f, muted, false), margin(0, 0, 0, 22))
 
@@ -49,7 +43,7 @@ class MainActivity : Activity() {
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(16), 0, dp(16), 0)
             background = rounded(panel, 16)
         }
@@ -62,15 +56,14 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(20), dp(20), dp(20))
         }
         hero.addView(text("YOUR SOUND. YOUR SPACE.", 11f, Color.WHITE, true))
-        hero.addView(text("Turn up the
-feeling.", 28f, Color.WHITE, true), margin(0, 12, 0, 8))
+        hero.addView(text("Turn up the\nfeeling.", 28f, Color.WHITE, true), margin(0, 12, 0, 8))
         hero.addView(text("A fresh music experience is taking shape.", 13f, Color.WHITE, false))
         content.addView(hero, margin(0, 0, 0, 24))
 
         content.addView(text("Explore", 20f, Color.WHITE, true), margin(0, 0, 0, 12))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row.addView(feature("Discover", "Find your next favourite"), LinearLayout.LayoutParams(0, dp(112), 1f))
-        row.addView(space(10), LinearLayout.LayoutParams(dp(10), 1))
+        row.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
         row.addView(feature("Your library", "Keep music organised"), LinearLayout.LayoutParams(0, dp(112), 1f))
         content.addView(row)
 
@@ -96,8 +89,8 @@ feeling.", 28f, Color.WHITE, true), margin(0, 12, 0, 8))
         }
         player.addView(play, LinearLayout.LayoutParams(dp(48), dp(48)))
         content.addView(player)
-
         content.addView(text("Equalizer • Bass Boost • Themes", 12f, muted, false), margin(0, 14, 0, 8))
+
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         page.addView(text("HOME        SEARCH        LIBRARY        SETTINGS", 11f, muted, true).apply {
             gravity = Gravity.CENTER
@@ -135,11 +128,7 @@ feeling.", 28f, Color.WHITE, true), margin(0, 12, 0, 8))
         ).apply { cornerRadius = dp(22).toFloat() }
 
     private fun margin(l: Int, t: Int, r: Int, b: Int) =
-        LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(dp(l), dp(t), dp(r), dp(b))
-        }
-
-    private fun space(width: Int): View = View(this)
+        LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(l), dp(t), dp(r), dp(b)) }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
