@@ -22,6 +22,8 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -57,6 +59,10 @@ class MainActivity : Activity() {
     private var playPauseButton: Button? = null
     private var shuffleEnabled = false
     private var repeatMode = Player.REPEAT_MODE_OFF
+    private var bassBoost: BassBoost? = null
+    private var equalizer: Equalizer? = null
+    private var bassStrength = getSharedPreferences("melodify_settings", MODE_PRIVATE).getInt("bass_strength", 0).coerceIn(0, 700)
+    private var eqPreset = getSharedPreferences("melodify_settings", MODE_PRIVATE).getString("eq_preset", "Flat") ?: "Flat"
     private val progressUpdater = object : Runnable {
         override fun run() {
             val player = exoPlayer
@@ -690,6 +696,7 @@ class MainActivity : Activity() {
         try {
             val player = exoPlayer ?: ExoPlayer.Builder(this).build().also { created ->
                 created.addListener(object : Player.Listener {
+                    override fun onAudioSessionIdChanged(audioSessionId: Int) { attachAudioEffects(audioSessionId) }
                     override fun onPlayerError(error: PlaybackException) {
                         nowPlayingLabel = "Playback error: check the stream URL"
                         if (currentTab == "SEARCH") render("SEARCH")
@@ -703,6 +710,8 @@ class MainActivity : Activity() {
                 })
             }
             exoPlayer = player
+            player.volume = 1.0f
+            if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
             currentStreamUrl = url
             currentTrackTitle = title
             nowPlayingLabel = "Buffering: $title"
@@ -714,6 +723,39 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             nowPlayingLabel = "Unable to start stream"
             Toast.makeText(this, "Unable to start player.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun attachAudioEffects(sessionId: Int) {
+        runCatching {
+            bassBoost?.release()
+            equalizer?.release()
+            bassBoost = BassBoost(0, sessionId).apply {
+                enabled = true
+                setStrength(bassStrength.toShort())
+            }
+            equalizer = Equalizer(0, sessionId).apply {
+                enabled = true
+            }
+            applyEqualizerPreset()
+        }
+    }
+
+    private fun applyEqualizerPreset() {
+        val eq = equalizer ?: return
+        runCatching {
+            val bands = eq.numberOfBands.toInt()
+            val range = eq.bandLevelRange
+            val levels = when (eqPreset) {
+                "Bass" -> listOf(5, 4, 2, 0, 1)
+                "Vocal" -> listOf(-2, 1, 4, 4, 2)
+                else -> listOf(0, 0, 0, 0, 0)
+            }
+            for (i in 0 until bands) {
+                val normalized = levels[(i * levels.size / bands).coerceIn(0, levels.lastIndex)]
+                val level = (normalized * 100).coerceIn(range[0].toInt(), range[1].toInt())
+                eq.setBandLevel(i.toShort(), level.toShort())
+            }
         }
     }
 
@@ -741,6 +783,9 @@ class MainActivity : Activity() {
         uiHandler.removeCallbacks(progressUpdater)
         exoPlayer?.release()
         exoPlayer = null
+        runCatching { bassBoost?.release(); equalizer?.release() }
+        bassBoost = null
+        equalizer = null
         super.onDestroy()
     }
 
@@ -773,8 +818,42 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 10, 0, 0))
-        content.addView(infoPanel("Audio quality", "Streaming quality choices will appear after the online player is connected."), margin(0, 22, 0, 0))
-        content.addView(infoPanel("Sound effects", "Equalizer and Bass Boost will be added with the audio engine."), margin(0, 12, 0, 0))
+        content.addView(infoPanel("Audio quality", "The stream plays at the quality supplied by its music source. No extra volume reduction is applied by Melodify."), margin(0, 22, 0, 0))
+        content.addView(text("BASS BOOST  •  $bassStrength / 700", 12f, accent, true), margin(0, 18, 0, 4))
+        val bassControl = SeekBar(this).apply {
+            max = 700
+            progress = bassStrength
+            progressTintList = android.content.res.ColorStateList.valueOf(accent)
+            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        bassStrength = value
+                        bassBoost?.setStrength(value.toShort())
+                    }
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("bass_strength", bassStrength).apply()
+                    render("SETTINGS")
+                }
+            })
+        }
+        content.addView(bassControl, LinearLayout.LayoutParams(-1, dp(42)))
+        content.addView(text("EQUALIZER PRESET", 12f, accent, true), margin(0, 12, 0, 8))
+        val eqRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Flat", "Bass", "Vocal").forEach { preset ->
+            eqRow.addView(actionButton(if (eqPreset == preset) "✓ $preset" else preset).apply {
+                setOnClickListener {
+                    eqPreset = preset
+                    applyEqualizerPreset()
+                    getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putString("eq_preset", eqPreset).apply()
+                    render("SETTINGS")
+                }
+            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+        }
+        content.addView(eqRow)
+        content.addView(infoPanel("Volume protection", "Melodify keeps the player output at its normal full level (100%). Bass and EQ are optional tone effects; they do not lower the app's volume setting."), margin(0, 16, 0, 0))
         content.addView(infoPanel("About Melodify", "Version 1.0.0 • Music, your way."), margin(0, 12, 0, 0))
     }
 
