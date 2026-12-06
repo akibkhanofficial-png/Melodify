@@ -11,12 +11,15 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.media3.common.MediaItem
@@ -48,6 +51,25 @@ class MainActivity : Activity() {
     private var currentStreamUrl: String? = null
     private var nowPlayingLabel = "No stream playing"
     private var currentTrackTitle = "Online audio"
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var progressSeekBar: SeekBar? = null
+    private var progressLabel: TextView? = null
+    private var playPauseButton: Button? = null
+    private val progressUpdater = object : Runnable {
+        override fun run() {
+            val player = exoPlayer
+            if (player != null && currentStreamUrl != null) {
+                val duration = player.duration.takeIf { it > 0L } ?: 0L
+                progressSeekBar?.let { bar ->
+                    bar.max = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1)
+                    if (!bar.isPressed) bar.progress = player.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                }
+                progressLabel?.text = "${formatMillis(player.currentPosition)} / ${if (duration > 0) formatMillis(duration) else "--:--"}"
+                playPauseButton?.text = if (player.isPlaying) "Ⅱ" else "▶"
+                uiHandler.postDelayed(this, 500)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +104,7 @@ class MainActivity : Activity() {
         }
 
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (currentStreamUrl != null) page.addView(miniPlayer(), margin(0, 8, 0, 4))
         page.addView(bottomNav())
     }
 
@@ -311,6 +334,55 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun miniPlayer(): View {
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(panel, 18)
+            setPadding(dp(14), dp(10), dp(14), dp(9))
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        info.addView(text("NOW PLAYING", 9f, accent, true).apply { letterSpacing = 0.12f })
+        info.addView(text(currentTrackTitle, 13f, Color.WHITE, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, margin(0, 3, 0, 0))
+        top.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        playPauseButton = Button(this).apply {
+            text = if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            background = rounded(accent, 24)
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { togglePlayback() }
+        }
+        top.addView(playPauseButton, LinearLayout.LayoutParams(dp(46), dp(42)))
+        shell.addView(top)
+        progressSeekBar = SeekBar(this).apply {
+            max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            progress = (exoPlayer?.currentPosition ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            progressTintList = android.content.res.ColorStateList.valueOf(accent)
+            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) progressLabel?.text = "${formatMillis(progress.toLong())} / ${if ((exoPlayer?.duration ?: 0L) > 0L) formatMillis(exoPlayer!!.duration) else "--:--"}"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    seekBar?.let { exoPlayer?.seekTo(it.progress.toLong()) }
+                }
+            })
+        }
+        shell.addView(progressSeekBar, LinearLayout.LayoutParams(-1, dp(26)).apply { topMargin = dp(2) })
+        progressLabel = text("00:00 / --:--", 10f, muted, false)
+        shell.addView(progressLabel)
+        uiHandler.removeCallbacks(progressUpdater)
+        uiHandler.post(progressUpdater)
+        return shell
+    }
+
+    private fun formatMillis(ms: Long): String {
+        val totalSeconds = (ms.coerceAtLeast(0L) / 1000L)
+        return String.format(java.util.Locale.US, "%d:%02d", totalSeconds / 60L, totalSeconds % 60L)
+    }
+
     private fun renderSearch() {
         content.addView(text("DISCOVER MUSIC", 14f, accent, true))
         content.addView(text("Find your next track.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
@@ -509,6 +581,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacks(progressUpdater)
         exoPlayer?.release()
         exoPlayer = null
         super.onDestroy()
