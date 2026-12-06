@@ -21,6 +21,7 @@ class PlaybackNotificationService : Service() {
         const val ACTION_STOP = "com.melodify.app.action.STOP"
         @Volatile var sharedPlayer: ExoPlayer? = null
         @Volatile var trackTitle: String = "Melodify"
+        @Volatile var trackArtworkUrl: String? = null
         private const val CHANNEL_ID = "melodify_playback"
         private const val NOTIFICATION_ID = 4107
     }
