@@ -386,7 +386,7 @@ class MainActivity : Activity() {
     private fun renderSearch() {
         content.addView(text("DISCOVER MUSIC", 14f, accent, true))
         content.addView(text("Find your next track.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
-        content.addView(text("Search songs, artists and albums.", 14f, muted, false), margin(0, 0, 0, 18))
+        content.addView(text("Search Bollywood, Punjabi, Bhojpuri and English music.", 14f, muted, false), margin(0, 0, 0, 18))
         val query = EditText(this).apply {
             hint = "Song or artist name"
             setHintTextColor(muted)
@@ -426,12 +426,12 @@ class MainActivity : Activity() {
         controls.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
         controls.addView(actionButton("Stop").apply { setOnClickListener { stopPlayback() } }, LinearLayout.LayoutParams(0, dp(50), 1f))
         content.addView(controls, margin(0, 10, 0, 0))
-        content.addView(infoPanel("Full-track catalogue", "Search uses a Mochy-style source provider. JioSaavn is strongest for Bollywood and Indian regional music; availability can vary by track and source."), margin(0, 20, 0, 0))
+        content.addView(infoPanel("Music catalogue", "JioSaavn provides Indian and regional results; Audius adds independent English and international tracks. Availability varies by track and provider."), margin(0, 20, 0, 0))
     }
 
     private fun searchCatalog(term: String, results: LinearLayout) {
         results.removeAllViews()
-        results.addView(text("Searching JioSaavn full tracks...", 14f, muted, false))
+        results.addView(text("Searching Bollywood, Punjabi, Bhojpuri and English sources...", 14f, muted, false))
         Thread {
             try {
                 val encoded = URLEncoder.encode(term, "UTF-8").replace("+", "%20")
@@ -445,15 +445,12 @@ class MainActivity : Activity() {
                 connection.setRequestProperty("Cookie", "explicit_content=1")
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
-                val root = JSONObject(response)
-                val array = root.optJSONArray("results")
+                val array = JSONObject(response).optJSONArray("results")
                 runOnUiThread {
                     results.removeAllViews()
-                    if (array == null || array.length() == 0) {
-                        results.addView(infoPanel("No tracks found", "Try another song, artist, or spelling."))
-                        return@runOnUiThread
-                    }
-                    for (i in 0 until array.length()) {
+                    results.addView(text("JIOSAAVN • INDIAN & REGIONAL", 10f, accent, true), margin(0, 0, 0, 9))
+                    var added = 0
+                    if (array != null) for (i in 0 until array.length()) {
                         val item = array.optJSONObject(i) ?: continue
                         val more = item.optJSONObject("more_info") ?: continue
                         val encrypted = more.optString("encrypted_media_url", "")
@@ -467,40 +464,82 @@ class MainActivity : Activity() {
                         } else htmlUnescape(more.optString("singers", "Artist unavailable"))
                         val album = htmlUnescape(more.optString("album", ""))
                         val duration = more.optString("duration", "0").toIntOrNull() ?: 0
-                        val streamUrl = decryptSaavnUrl(encrypted)
-                        if (streamUrl.isNullOrBlank()) continue
-                        val row = LinearLayout(this).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.CENTER_VERTICAL
-                            background = rounded(panel, 14)
-                            setPadding(dp(14), dp(12), dp(12), dp(12))
-                        }
-                        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                        details.addView(text(title, 15f, Color.WHITE, true))
-                        details.addView(text("$artist • \${formatDuration(duration)} • JIOSAAVN", 11f, muted, false), margin(0, 5, 0, 0))
-                        if (album.isNotBlank()) details.addView(text(album, 10f, muted, false), margin(0, 3, 0, 0))
-                        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-                        val play = Button(this).apply {
-                            text = "▶"
-                            isAllCaps = false
-                            setTextColor(Color.WHITE)
-                            background = rounded(accent, 30)
-                            setOnClickListener { startStream(streamUrl, "$title — $artist") }
-                        }
-                        row.addView(play, LinearLayout.LayoutParams(dp(48), dp(44)))
-                        results.addView(row, margin(0, 0, 0, 9))
+                        val streamUrl = decryptSaavnUrl(encrypted) ?: continue
+                        results.addView(trackResultRow(title, artist, formatDuration(duration), "JioSaavn", album) {
+                            startStream(streamUrl, "$title — $artist")
+                        }, margin(0, 0, 0, 9))
+                        added++
                     }
-                    if (results.childCount == 0) {
-                        results.addView(infoPanel("No playable tracks found", "The provider did not return playable stream links for this search."))
-                    }
+                    if (added == 0) results.addView(infoPanel("No JioSaavn matches", "Trying the English and independent music catalogue below."), margin(0, 0, 0, 10))
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     results.removeAllViews()
-                    results.addView(infoPanel("Music source unavailable", "JioSaavn did not respond. Try again later or use another source."))
+                    results.addView(infoPanel("JioSaavn temporarily unavailable", "Checking the additional music catalogue..."))
                 }
             }
+            searchAudiusCatalog(term, results)
         }.start()
+    }
+
+    private fun searchAudiusCatalog(term: String, results: LinearLayout) {
+        try {
+            val encoded = URLEncoder.encode(term, "UTF-8").replace("+", "%20")
+            val endpoint = "https://api.audius.co/v1/tracks/search?query=$encoded&limit=20&app_name=Melodify"
+            val connection = URL(endpoint).openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 12000
+            connection.readTimeout = 15000
+            connection.setRequestProperty("Accept", "application/json")
+            val response = connection.inputStream.bufferedReader().use { it.readText() }
+            connection.disconnect()
+            val array = JSONObject(response).optJSONArray("data")
+            runOnUiThread {
+                if (array != null && array.length() > 0) {
+                    results.addView(text("AUDIUS • ENGLISH & INDEPENDENT ARTISTS", 10f, accent, true), margin(0, 12, 0, 9))
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        val id = item.optString("id", "")
+                        val streamable = item.optBoolean("isStreamable", true)
+                        if (id.isBlank() || !streamable) continue
+                        val title = item.optString("title", "Unknown track")
+                        val artist = item.optJSONObject("user")?.optString("name", "Independent artist") ?: "Independent artist"
+                        val duration = item.optInt("duration", 0)
+                        results.addView(trackResultRow(title, artist, formatDuration(duration), "Audius", "") {
+                            startStream("https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify", "$title — $artist")
+                        }, margin(0, 0, 0, 9))
+                    }
+                }
+                if (results.childCount == 0) results.addView(infoPanel("No playable tracks found", "Try another spelling or artist name."))
+            }
+        } catch (e: Exception) {
+            runOnUiThread {
+                if (results.childCount == 0) results.addView(infoPanel("Music sources unavailable", "Check your internet and try again."))
+            }
+        }
+    }
+
+    private fun trackResultRow(title: String, artist: String, duration: String, source: String, album: String, onPlay: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(panel, 14)
+            setPadding(dp(14), dp(12), dp(12), dp(12))
+        }
+        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        details.addView(text(title, 15f, Color.WHITE, true))
+        details.addView(text("$artist • $duration • $source", 11f, muted, false), margin(0, 5, 0, 0))
+        if (album.isNotBlank()) details.addView(text(album, 10f, muted, false), margin(0, 3, 0, 0))
+        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        val play = Button(this).apply {
+            text = "▶"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(accent, 30)
+            setOnClickListener { onPlay() }
+        }
+        row.addView(play, LinearLayout.LayoutParams(dp(48), dp(44)))
+        return row
     }
 
     private fun decryptSaavnUrl(encrypted: String): String? = runCatching {
