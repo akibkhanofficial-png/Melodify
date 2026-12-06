@@ -1,6 +1,7 @@
 package com.melodify.app
 
 import android.app.Activity
+import android.content.Intent
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Paint
