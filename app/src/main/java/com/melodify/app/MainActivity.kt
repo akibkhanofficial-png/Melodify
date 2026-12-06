@@ -713,7 +713,6 @@ class MainActivity : Activity() {
                     nowPlayingLabel = "Playing: $currentTrackTitle"
                     PlaybackNotificationService.trackTitle = currentTrackTitle
                     if (currentTab == "NOW_PLAYING" || currentTab == "SEARCH") render(currentTab)
-                    updatePlaybackNotification()
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -725,9 +724,7 @@ class MainActivity : Activity() {
                 if (playbackState == Player.STATE_READY) nowPlayingLabel = "Playing: $currentTrackTitle"
                 else if (playbackState == Player.STATE_BUFFERING) nowPlayingLabel = "Buffering..."
                 else if (playbackState == Player.STATE_ENDED) nowPlayingLabel = "Playback finished"
-                updatePlaybackNotification()
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { updatePlaybackNotification() }
         })
         exoPlayer = created
         PlaybackNotificationService.sharedPlayer = created
