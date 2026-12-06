@@ -33,6 +33,8 @@ class PlaybackNotificationService : Service() {
             val channel = NotificationChannel(CHANNEL_ID, "Music playback", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Playback controls for Melodify"
                 setShowBadge(false)
+                // Allow the music controls to appear on the lock screen.
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
@@ -106,6 +108,8 @@ class PlaybackNotificationService : Service() {
             .setContentText(if (playing) "Playing music" else "Playback paused")
             .setContentIntent(openApp)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setOngoing(playing)
             .addAction(android.R.drawable.ic_media_previous, "Previous", actionPendingIntent(ACTION_PREVIOUS, 101))
