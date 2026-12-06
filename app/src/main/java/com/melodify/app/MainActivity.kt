@@ -93,6 +93,17 @@ class MainActivity : Activity() {
         accentIndex = prefs.getInt("accent_index", 0).coerceIn(0, accentChoices.lastIndex)
         bassStrength = prefs.getInt("bass_strength", 0).coerceIn(0, 700)
         eqPreset = prefs.getString("eq_preset", "Flat") ?: "Flat"
+
+        // Reconnect the Activity UI to playback that is still owned by the foreground service.
+        PlaybackNotificationService.sharedPlayer?.let { shared ->
+            if (shared.mediaItemCount > 0) {
+                exoPlayer = shared
+                currentStreamUrl = shared.currentMediaItem?.localConfiguration?.uri?.toString()
+                currentTrackTitle = PlaybackNotificationService.trackTitle
+                nowPlayingLabel = if (shared.isPlaying) "Playing: $currentTrackTitle" else "Playback paused"
+            }
+        }
+
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4108)
