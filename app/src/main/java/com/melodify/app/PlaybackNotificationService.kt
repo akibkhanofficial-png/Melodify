@@ -1,0 +1,129 @@
+package com.melodify.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+
+class PlaybackNotificationService : Service() {
+    companion object {
+        const val ACTION_START = "com.melodify.app.action.START"
+        const val ACTION_UPDATE = "com.melodify.app.action.UPDATE"
+        const val ACTION_PLAY_PAUSE = "com.melodify.app.action.PLAY_PAUSE"
+        const val ACTION_NEXT = "com.melodify.app.action.NEXT"
+        const val ACTION_PREVIOUS = "com.melodify.app.action.PREVIOUS"
+        const val ACTION_STOP = "com.melodify.app.action.STOP"
+        @Volatile var sharedPlayer: ExoPlayer? = null
+        @Volatile var trackTitle: String = "Melodify"
+        private const val CHANNEL_ID = "melodify_playback"
+        private const val NOTIFICATION_ID = 4107
+    }
+
+    private var playerListener: Player.Listener? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(CHANNEL_ID, "Music playback", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Playback controls for Melodify"
+                setShowBadge(false)
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PLAY_PAUSE -> {
+                sharedPlayer?.let { if (it.isPlaying) it.pause() else it.play() }
+                refreshNotification()
+            }
+            ACTION_NEXT -> {
+                sharedPlayer?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
+                refreshNotification()
+            }
+            ACTION_PREVIOUS -> {
+                sharedPlayer?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() }
+                refreshNotification()
+            }
+            ACTION_STOP -> {
+                sharedPlayer?.stop()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_START, ACTION_UPDATE, null -> {
+                attachPlayerListener()
+                startForeground(NOTIFICATION_ID, buildNotification())
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun attachPlayerListener() {
+        val player = sharedPlayer ?: return
+        if (playerListener != null) return
+        playerListener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) = refreshNotification()
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                val index = mediaItem?.mediaId?.toIntOrNull()
+                if (index != null) {
+                    // The Activity owns display metadata; refresh after its transition callback.
+                    refreshNotification()
+                } else refreshNotification()
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) = refreshNotification()
+        }
+        player.addListener(playerListener!!)
+    }
+
+    private fun refreshNotification() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID, buildNotification())
+    }
+
+    private fun buildNotification(): Notification {
+        val player = sharedPlayer
+        val playing = player?.isPlaying == true
+        val openApp = PendingIntent.getActivity(
+            this, 100, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(trackTitle)
+            .setContentText(if (playing) "Playing music" else "Playback paused")
+            .setContentIntent(openApp)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(true)
+            .setOngoing(playing)
+            .addAction(android.R.drawable.ic_media_previous, "Previous", actionPendingIntent(ACTION_PREVIOUS, 101))
+            .addAction(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (playing) "Pause" else "Play", actionPendingIntent(ACTION_PLAY_PAUSE, 102))
+            .addAction(android.R.drawable.ic_media_next, "Next", actionPendingIntent(ACTION_NEXT, 103))
+            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2))
+            .build()
+    }
+
+    private fun actionPendingIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, PlaybackNotificationService::class.java).setAction(action)
+        return PendingIntent.getService(
+            this, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        sharedPlayer?.let { player -> playerListener?.let { player.removeListener(it) } }
+        playerListener = null
+        super.onDestroy()
+    }
+}
