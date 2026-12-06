@@ -55,6 +55,8 @@ class MainActivity : Activity() {
     private var progressSeekBar: SeekBar? = null
     private var progressLabel: TextView? = null
     private var playPauseButton: Button? = null
+    private var shuffleEnabled = false
+    private var repeatMode = Player.REPEAT_MODE_OFF
     private val progressUpdater = object : Runnable {
         override fun run() {
             val player = exoPlayer
@@ -101,6 +103,7 @@ class MainActivity : Activity() {
             "SEARCH" -> renderSearch()
             "LIBRARY" -> renderLibrary()
             "SETTINGS" -> renderSettings()
+            "NOW_PLAYING" -> renderNowPlaying()
         }
 
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -338,6 +341,7 @@ class MainActivity : Activity() {
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(panel, 18)
+            setOnClickListener { render("NOW_PLAYING") }
             setPadding(dp(14), dp(10), dp(14), dp(9))
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -376,6 +380,98 @@ class MainActivity : Activity() {
         uiHandler.removeCallbacks(progressUpdater)
         uiHandler.post(progressUpdater)
         return shell
+    }
+
+    private fun renderNowPlaying() {
+        content.addView(text("NOW PLAYING", 12f, accent, true).apply {
+            letterSpacing = 0.16f
+            setOnClickListener { render(if (currentTab == "NOW_PLAYING") "HOME" else "NOW_PLAYING") }
+        })
+        content.addView(text("Your music. Full screen.", 24f, Color.WHITE, true), margin(0, 8, 0, 18))
+
+        val artwork = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = roundedGradient()
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+        }
+        artwork.addView(text("♫", 92f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        artwork.addView(text("MELODIFY • AUDIO", 10f, 0xFFE8DFFF.toInt(), true).apply {
+            letterSpacing = 0.2f
+            gravity = Gravity.CENTER
+        }, margin(0, 10, 0, 0))
+        content.addView(artwork, LinearLayout.LayoutParams(-1, dp(300)))
+
+        content.addView(text(currentTrackTitle, 21f, Color.WHITE, true).apply {
+            maxLines = 2
+            gravity = Gravity.CENTER
+        }, margin(0, 20, 0, 4))
+        content.addView(text(nowPlayingLabel, 12f, muted, false).apply {
+            gravity = Gravity.CENTER
+        }, margin(0, 0, 0, 14))
+
+        val seek = SeekBar(this).apply {
+            max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            progress = (exoPlayer?.currentPosition ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            progressTintList = android.content.res.ColorStateList.valueOf(accent)
+            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) progressLabel?.text = "${formatMillis(value.toLong())} / ${formatMillis(exoPlayer?.duration ?: 0L)}"
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) { bar?.let { exoPlayer?.seekTo(it.progress.toLong()) } }
+            })
+        }
+        progressSeekBar = seek
+        content.addView(seek, margin(0, 8, 0, 0))
+        progressLabel = text("00:00 / --:--", 11f, muted, false).apply { gravity = Gravity.CENTER }
+        content.addView(progressLabel, margin(0, 0, 0, 14))
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val shuffle = actionButton(if (shuffleEnabled) "SHUFFLE ON" else "SHUFFLE").apply {
+            setOnClickListener {
+                shuffleEnabled = !shuffleEnabled
+                exoPlayer?.shuffleModeEnabled = shuffleEnabled
+                render("NOW_PLAYING")
+            }
+        }
+        controls.addView(shuffle, LinearLayout.LayoutParams(0, dp(46), 1f))
+        controls.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
+        val play = Button(this).apply {
+            text = if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶"
+            textSize = 23f
+            setTextColor(Color.WHITE)
+            background = rounded(accent, 30)
+            setOnClickListener { togglePlayback(); render("NOW_PLAYING") }
+        }
+        controls.addView(play, LinearLayout.LayoutParams(dp(64), dp(58)))
+        controls.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
+        val repeat = actionButton(when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> "REPEAT 1"
+            Player.REPEAT_MODE_ALL -> "REPEAT ALL"
+            else -> "REPEAT OFF"
+        }).apply {
+            setOnClickListener {
+                repeatMode = when (repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                exoPlayer?.repeatMode = repeatMode
+                render("NOW_PLAYING")
+            }
+        }
+        controls.addView(repeat, LinearLayout.LayoutParams(0, dp(46), 1f))
+        content.addView(controls, margin(0, 8, 0, 16))
+
+        content.addView(infoPanel("Lyrics", "Lyrics are not available from the current music providers yet."), margin(0, 8, 0, 0))
+        content.addView(actionButton("Back to music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 20))
+        uiHandler.removeCallbacks(progressUpdater)
+        uiHandler.post(progressUpdater)
     }
 
     private fun formatMillis(ms: Long): String {
