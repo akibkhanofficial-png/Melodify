@@ -92,6 +92,10 @@ class MainActivity : Activity() {
         accentIndex = prefs.getInt("accent_index", 0).coerceIn(0, accentChoices.lastIndex)
         bassStrength = prefs.getInt("bass_strength", 0).coerceIn(0, 700)
         eqPreset = prefs.getString("eq_preset", "Flat") ?: "Flat"
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4108)
+        }
         applyPalette()
         window.statusBarColor = bg
         window.navigationBarColor = bg
@@ -694,10 +698,57 @@ class MainActivity : Activity() {
         return String.format(java.util.Locale.US, "%d:%02d", seconds / 60, seconds % 60)
     }
 
+    private fun getOrCreatePlayer(): ExoPlayer {
+        exoPlayer?.let { return it }
+        val created = ExoPlayer.Builder(this).build()
+        created.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) { attachAudioEffects(audioSessionId) }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val index = mediaItem?.mediaId?.toIntOrNull() ?: -1
+                if (index in activeQueueTracks.indices) {
+                    currentQueueIndex = index
+                    val track = activeQueueTracks[index]
+                    currentTrackTitle = "${track.title} — ${track.artist}"
+                    currentStreamUrl = track.streamUrl
+                    nowPlayingLabel = "Playing: $currentTrackTitle"
+                    PlaybackNotificationService.trackTitle = currentTrackTitle
+                    if (currentTab == "NOW_PLAYING" || currentTab == "SEARCH") render(currentTab)
+                    updatePlaybackNotification()
+                }
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                nowPlayingLabel = "Playback error"
+                if (currentTab == "SEARCH") render("SEARCH")
+                Toast.makeText(this@MainActivity, "Could not play this track. Try another result.", Toast.LENGTH_LONG).show()
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) nowPlayingLabel = "Playing: $currentTrackTitle"
+                else if (playbackState == Player.STATE_BUFFERING) nowPlayingLabel = "Buffering..."
+                else if (playbackState == Player.STATE_ENDED) nowPlayingLabel = "Playback finished"
+                updatePlaybackNotification()
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { updatePlaybackNotification() }
+        })
+        exoPlayer = created
+        PlaybackNotificationService.sharedPlayer = created
+        return created
+    }
+
+    private fun updatePlaybackNotification() {
+        val player = exoPlayer ?: return
+        if (player.mediaItemCount == 0) return
+        PlaybackNotificationService.sharedPlayer = player
+        PlaybackNotificationService.trackTitle = currentTrackTitle
+        val intent = Intent(this, PlaybackNotificationService::class.java).apply {
+            action = PlaybackNotificationService.ACTION_UPDATE
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+    }
+
     private fun playQueuedTrack(track: Track) {
         val index = queueTracks.indexOf(track)
         if (index < 0) return
-        val player = exoPlayer ?: ExoPlayer.Builder(this).build().also { exoPlayer = it }
+        val player = getOrCreatePlayer()
         player.volume = 1.0f
         if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
         activeQueueTracks.clear()
@@ -717,6 +768,7 @@ class MainActivity : Activity() {
         player.repeatMode = repeatMode
         player.prepare()
         player.play()
+        updatePlaybackNotification()
         if (currentTab == "SEARCH") render("SEARCH")
         Toast.makeText(this, "Playing from queue", Toast.LENGTH_SHORT).show()
     }
@@ -728,33 +780,7 @@ class MainActivity : Activity() {
             return
         }
         try {
-            val player = exoPlayer ?: ExoPlayer.Builder(this).build().also { created ->
-                created.addListener(object : Player.Listener {
-                    override fun onAudioSessionIdChanged(audioSessionId: Int) { attachAudioEffects(audioSessionId) }
-                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                        val index = mediaItem?.mediaId?.toIntOrNull() ?: -1
-                        if (index in activeQueueTracks.indices) {
-                            currentQueueIndex = index
-                            val track = activeQueueTracks[index]
-                            currentTrackTitle = "${track.title} — ${track.artist}"
-                            currentStreamUrl = track.streamUrl
-                            nowPlayingLabel = "Playing: $currentTrackTitle"
-                            if (currentTab == "NOW_PLAYING" || currentTab == "SEARCH") render(currentTab)
-                        }
-                    }
-                    override fun onPlayerError(error: PlaybackException) {
-                        nowPlayingLabel = "Playback error: check the stream URL"
-                        if (currentTab == "SEARCH") render("SEARCH")
-                        Toast.makeText(this@MainActivity, "Could not play this stream. Check that it is a direct audio link.", Toast.LENGTH_LONG).show()
-                    }
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_READY) nowPlayingLabel = "Playing: $currentTrackTitle"
-                        else if (playbackState == Player.STATE_BUFFERING) nowPlayingLabel = "Buffering..."
-                        else if (playbackState == Player.STATE_ENDED) nowPlayingLabel = "Playback finished"
-                    }
-                })
-            }
-            exoPlayer = player
+            val player = getOrCreatePlayer()
             player.volume = 1.0f
             if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
             currentStreamUrl = url
@@ -763,6 +789,7 @@ class MainActivity : Activity() {
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
             player.play()
+            updatePlaybackNotification()
             Toast.makeText(this, "Starting online stream...", Toast.LENGTH_SHORT).show()
             if (currentTab == "SEARCH") render("SEARCH")
         } catch (e: Exception) {
@@ -813,10 +840,12 @@ class MainActivity : Activity() {
         }
         if (player.isPlaying) { player.pause(); nowPlayingLabel = "Paused" }
         else { player.play(); nowPlayingLabel = "Playing: $currentTrackTitle" }
+        updatePlaybackNotification()
         if (currentTab == "SEARCH") render("SEARCH")
     }
 
     private fun stopPlayback() {
+        stopService(Intent(this, PlaybackNotificationService::class.java).setAction(PlaybackNotificationService.ACTION_STOP))
         exoPlayer?.stop()
         currentStreamUrl = null
         nowPlayingLabel = "No stream playing"
@@ -826,8 +855,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         uiHandler.removeCallbacks(progressUpdater)
-        exoPlayer?.release()
-        exoPlayer = null
+        // Playback is owned by the foreground service and survives Activity destruction.
         runCatching { bassBoost?.release(); equalizer?.release() }
         bassBoost = null
         equalizer = null
