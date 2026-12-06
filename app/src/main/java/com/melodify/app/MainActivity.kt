@@ -354,35 +354,40 @@ class MainActivity : Activity() {
         controls.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
         controls.addView(actionButton("Stop").apply { setOnClickListener { stopPlayback() } }, LinearLayout.LayoutParams(0, dp(50), 1f))
         content.addView(controls, margin(0, 10, 0, 0))
-        content.addView(infoPanel("Preview catalogue", "Search results use Apple iTunes previews, usually around 30 seconds. Full-song rights and a licensed full music catalogue are not included."), margin(0, 20, 0, 0))
+        content.addView(infoPanel("Full-track catalogue", "Search uses Audius independent artists. Track length is shown in the results; availability depends on each artist and provider."), margin(0, 20, 0, 0))
     }
 
     private fun searchCatalog(term: String, results: LinearLayout) {
         results.removeAllViews()
-        results.addView(text("Searching...", 14f, muted, false))
+        results.addView(text("Searching full tracks...", 14f, muted, false))
         Thread {
             try {
                 val encoded = URLEncoder.encode(term, "UTF-8")
-                val connection = URL("https://itunes.apple.com/search?term=$encoded&entity=song&limit=25").openConnection() as HttpURLConnection
+                val endpoint = "https://api.audius.co/v1/tracks/search?query=$encoded&limit=25&app_name=Melodify"
+                val connection = URL(endpoint).openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
-                connection.connectTimeout = 12000
-                connection.readTimeout = 12000
+                connection.connectTimeout = 15000
+                connection.readTimeout = 15000
+                connection.setRequestProperty("Accept", "application/json")
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val json = JSONObject(response)
-                val array = json.optJSONArray("results")
+                val array = json.optJSONArray("data")
                 runOnUiThread {
                     results.removeAllViews()
                     if (array == null || array.length() == 0) {
-                        results.addView(infoPanel("No results", "Try another song or artist name."))
+                        results.addView(infoPanel("No full tracks found", "Try another artist or song."))
                         return@runOnUiThread
                     }
                     for (i in 0 until array.length()) {
                         val item = array.getJSONObject(i)
-                        val title = item.optString("trackName", "Unknown track")
-                        val artist = item.optString("artistName", "Unknown artist")
-                        val album = item.optString("collectionName", "Single")
-                        val preview = item.optString("previewUrl", "")
+                        val id = item.optString("id", "")
+                        val title = item.optString("title", "Unknown track")
+                        val artist = item.optJSONObject("user")?.optString("name", "Independent artist") ?: "Independent artist"
+                        val duration = item.optInt("duration", 0)
+                        val streamableValue = item.opt("isStreamable")
+                        val streamable = streamableValue == null || streamableValue == JSONObject.NULL ||
+                            streamableValue.toString().equals("true", ignoreCase = true)
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
@@ -391,15 +396,18 @@ class MainActivity : Activity() {
                         }
                         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                         details.addView(text(title, 15f, Color.WHITE, true))
-                        details.addView(text("$artist • $album", 12f, muted, false), margin(0, 5, 0, 0))
+                        details.addView(text("$artist • ${formatDuration(duration)} • FULL TRACK", 11f, muted, false), margin(0, 5, 0, 0))
                         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                         val play = Button(this).apply {
-                            text = if (preview.isBlank()) "N/A" else "▶"
+                            text = if (id.isBlank() || !streamable) "N/A" else "▶"
                             isAllCaps = false
                             setTextColor(Color.WHITE)
                             background = rounded(accent, 30)
-                            isEnabled = preview.isNotBlank()
-                            setOnClickListener { startStream(preview, "$title — $artist") }
+                            isEnabled = id.isNotBlank() && streamable
+                            setOnClickListener {
+                                val streamUrl = "https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify"
+                                startStream(streamUrl, "$title — $artist")
+                            }
                         }
                         row.addView(play, LinearLayout.LayoutParams(dp(48), dp(44)))
                         results.addView(row, margin(0, 0, 0, 9))
@@ -408,10 +416,15 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 runOnUiThread {
                     results.removeAllViews()
-                    results.addView(infoPanel("Search unavailable", "Check your internet connection and try again."))
+                    results.addView(infoPanel("Full-track search unavailable", "Check internet and try again. If this keeps happening, the music provider may be temporarily unavailable."))
                 }
             }
         }.start()
+    }
+
+    private fun formatDuration(seconds: Int): String {
+        if (seconds <= 0) return "Full track"
+        return String.format(java.util.Locale.US, "%d:%02d", seconds / 60, seconds % 60)
     }
 
     private fun startStream(url: String, title: String = "Online audio") {
