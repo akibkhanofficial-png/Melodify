@@ -21,16 +21,28 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
-    private val bg = Color.rgb(12, 14, 25)
-    private val panel = Color.rgb(25, 29, 46)
-    private val accent = Color.rgb(168, 117, 255)
-    private val muted = Color.rgb(165, 170, 190)
+    private var bg = Color.rgb(12, 14, 25)
+    private var panel = Color.rgb(25, 29, 46)
+    private var accent = Color.rgb(168, 117, 255)
+    private var muted = Color.rgb(165, 170, 190)
+    private var lightTheme = false
+    private var accentIndex = 0
+    private val accentChoices = intArrayOf(
+        Color.rgb(168, 117, 255),
+        Color.rgb(64, 190, 190),
+        Color.rgb(255, 126, 164),
+        Color.rgb(255, 177, 76)
+    )
     private lateinit var page: LinearLayout
     private lateinit var content: LinearLayout
     private var currentTab = "HOME"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
+        lightTheme = prefs.getBoolean("light_theme", false)
+        accentIndex = prefs.getInt("accent_index", 0).coerceIn(0, accentChoices.lastIndex)
+        applyPalette()
         window.statusBarColor = bg
         window.navigationBarColor = bg
         page = LinearLayout(this).apply {
@@ -261,10 +273,44 @@ class MainActivity : Activity() {
         content.addView(text("SETTINGS", 14f, accent, true))
         content.addView(text("Make it yours.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
         content.addView(text("Personalise your Melodify experience.", 14f, muted, false), margin(0, 0, 0, 22))
-        content.addView(infoPanel("Appearance", "Theme and accent colour controls will be added in a later update."))
-        content.addView(infoPanel("Audio quality", "Streaming quality choices will appear after the online player is connected."), margin(0, 12, 0, 0))
+        content.addView(infoPanel("Appearance", "Choose a theme and accent colour. Your choices are saved on this device."))
+        content.addView(actionButton(if (lightTheme) "Switch to Dark Theme" else "Switch to Light Theme").apply {
+            setOnClickListener {
+                lightTheme = !lightTheme
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("light_theme", lightTheme).apply()
+                applyPalette()
+                render("SETTINGS")
+            }
+        }, margin(0, 12, 0, 0))
+        content.addView(actionButton("Change Accent Colour").apply {
+            setOnClickListener {
+                accentIndex = (accentIndex + 1) % accentChoices.size
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("accent_index", accentIndex).apply()
+                applyPalette()
+                render("SETTINGS")
+            }
+        }, margin(0, 10, 0, 0))
+        content.addView(infoPanel("Audio quality", "Streaming quality choices will appear after the online player is connected."), margin(0, 22, 0, 0))
         content.addView(infoPanel("Sound effects", "Equalizer and Bass Boost will be added with the audio engine."), margin(0, 12, 0, 0))
         content.addView(infoPanel("About Melodify", "Version 1.0.0 • Music, your way."), margin(0, 12, 0, 0))
+    }
+
+    private fun applyPalette() {
+        if (lightTheme) {
+            bg = Color.rgb(245, 243, 250)
+            panel = Color.rgb(230, 225, 241)
+            muted = Color.rgb(93, 88, 110)
+        } else {
+            bg = Color.rgb(12, 14, 25)
+            panel = Color.rgb(25, 29, 46)
+            muted = Color.rgb(165, 170, 190)
+        }
+        accent = accentChoices[accentIndex]
+        if (::page.isInitialized) {
+            page.setBackgroundColor(bg)
+            window.statusBarColor = bg
+            window.navigationBarColor = bg
+        }
     }
 
     private fun bottomNav(): LinearLayout {
@@ -317,7 +363,7 @@ class MainActivity : Activity() {
         TextView(this).apply {
             text = value
             textSize = size
-            setTextColor(color)
+            setTextColor(if (lightTheme && color == Color.WHITE) Color.rgb(25, 24, 35) else color)
             typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
 
