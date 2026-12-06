@@ -3,6 +3,8 @@ package com.melodify.app
 import android.app.Activity
 import android.content.Intent
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -18,6 +20,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -54,7 +57,8 @@ class MainActivity : Activity() {
     private var currentTab = "HOME"
     private var exoPlayer: ExoPlayer? = null
     private var currentStreamUrl: String? = null
-    private data class Track(val title: String, val artist: String, val streamUrl: String, val source: String)
+    private var currentArtworkUrl: String? = null
+    private data class Track(val title: String, val artist: String, val streamUrl: String, val source: String, val artworkUrl: String? = null)
     private val queueTracks = mutableListOf<Track>()
     private val activeQueueTracks = mutableListOf<Track>()
     private var currentQueueIndex = -1
@@ -100,6 +104,7 @@ class MainActivity : Activity() {
                 exoPlayer = shared
                 currentStreamUrl = shared.currentMediaItem?.localConfiguration?.uri?.toString()
                 currentTrackTitle = PlaybackNotificationService.trackTitle
+                currentArtworkUrl = PlaybackNotificationService.trackArtworkUrl
                 nowPlayingLabel = if (shared.isPlaying) "Playing: $currentTrackTitle" else "Playback paused"
             }
         }
@@ -425,7 +430,17 @@ class MainActivity : Activity() {
             background = roundedGradient()
             setPadding(dp(20), dp(24), dp(20), dp(24))
         }
-        artwork.addView(text("♫", 92f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(Color.rgb(36, 25, 58), 18)
+            visibility = if (currentArtworkUrl.isNullOrBlank()) View.GONE else View.VISIBLE
+            currentArtworkUrl?.let { loadArtwork(it, this) }
+        }
+        artwork.addView(cover, LinearLayout.LayoutParams(-1, dp(240)))
+        artwork.addView(text("♫", 92f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            visibility = if (currentArtworkUrl.isNullOrBlank()) View.VISIBLE else View.GONE
+        })
         artwork.addView(text("MELODIFY • AUDIO", 10f, 0xFFE8DFFF.toInt(), true).apply {
             letterSpacing = 0.2f
             gravity = Gravity.CENTER
@@ -608,9 +623,12 @@ class MainActivity : Activity() {
                         val album = htmlUnescape(more.optString("album", ""))
                         val duration = more.optString("duration", "0").toIntOrNull() ?: 0
                         val streamUrl = decryptSaavnUrl(encrypted) ?: continue
-                        val track = Track(title, artist, streamUrl, "JioSaavn")
+                        val imageArray = item.optJSONArray("image")
+                        val artworkUrl = imageArray?.optJSONObject(imageArray.length() - 1)?.optString("url")
+                            ?.takeIf { it.startsWith("http") }
+                        val track = Track(title, artist, streamUrl, "JioSaavn", artworkUrl)
                         queueTracks.add(track)
-                        results.addView(trackResultRow(title, artist, formatDuration(duration), "JioSaavn", album) {
+                        results.addView(trackResultRow(title, artist, formatDuration(duration), "JioSaavn", album, artworkUrl) {
                             playQueuedTrack(track)
                         }, margin(0, 0, 0, 9))
                         added++
@@ -650,9 +668,12 @@ class MainActivity : Activity() {
                         val title = item.optString("title", "Unknown track")
                         val artist = item.optJSONObject("user")?.optString("name", "Independent artist") ?: "Independent artist"
                         val duration = item.optInt("duration", 0)
-                        val track = Track(title, artist, "https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify", "Audius")
+                        val artwork = item.optJSONObject("artwork")
+                        val artworkUrl = artwork?.optString("480x480")?.takeIf { it.startsWith("http") }
+                            ?: artwork?.optString("150x150")?.takeIf { it.startsWith("http") }
+                        val track = Track(title, artist, "https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify", "Audius", artworkUrl)
                         queueTracks.add(track)
-                        results.addView(trackResultRow(title, artist, formatDuration(duration), "Audius", "") {
+                        results.addView(trackResultRow(title, artist, formatDuration(duration), "Audius", "", artworkUrl) {
                             playQueuedTrack(track)
                         }, margin(0, 0, 0, 9))
                     }
@@ -666,13 +687,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun trackResultRow(title: String, artist: String, duration: String, source: String, album: String, onPlay: () -> Unit): View {
+    private fun trackResultRow(title: String, artist: String, duration: String, source: String, album: String, artworkUrl: String? = null, onPlay: () -> Unit): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = rounded(panel, 14)
             setPadding(dp(14), dp(12), dp(12), dp(12))
         }
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = roundedGradient()
+            artworkUrl?.let { loadArtwork(it, this) }
+        }
+        row.addView(cover, LinearLayout.LayoutParams(dp(54), dp(54)).apply { rightMargin = dp(12) })
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         details.addView(text(title, 15f, Color.WHITE, true))
         details.addView(text("$artist • $duration • $source", 11f, muted, false), margin(0, 5, 0, 0))
@@ -687,6 +714,24 @@ class MainActivity : Activity() {
         }
         row.addView(play, LinearLayout.LayoutParams(dp(48), dp(44)))
         return row
+    }
+
+    private fun loadArtwork(url: String, target: ImageView) {
+        target.tag = url
+        Thread {
+            val bitmap = runCatching {
+                val connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 8000
+                connection.readTimeout = 10000
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                val decoded = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                connection.disconnect()
+                decoded
+            }.getOrNull()
+            if (bitmap != null) runOnUiThread {
+                if (target.tag == url) target.setImageBitmap(bitmap)
+            }
+        }.start()
     }
 
     private fun decryptSaavnUrl(encrypted: String): String? = runCatching {
@@ -722,6 +767,8 @@ class MainActivity : Activity() {
                     val track = activeQueueTracks[index]
                     currentTrackTitle = "${track.title} — ${track.artist}"
                     currentStreamUrl = track.streamUrl
+                    currentArtworkUrl = track.artworkUrl
+                    PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
                     nowPlayingLabel = "Playing: $currentTrackTitle"
                     PlaybackNotificationService.trackTitle = currentTrackTitle
                     if (currentTab == "NOW_PLAYING" || currentTab == "SEARCH") render(currentTab)
@@ -771,6 +818,8 @@ class MainActivity : Activity() {
         currentQueueIndex = index
         currentStreamUrl = track.streamUrl
         currentTrackTitle = "${track.title} — ${track.artist}"
+        currentArtworkUrl = track.artworkUrl
+        PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
         nowPlayingLabel = "Buffering: $currentTrackTitle"
         player.setMediaItems(items, index, 0L)
         player.shuffleModeEnabled = shuffleEnabled
