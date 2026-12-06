@@ -86,71 +86,136 @@ class MainActivity : Activity() {
     }
 
     private fun renderHome() {
-        content.addView(text("MELODIFY", 14f, accent, true).apply { letterSpacing = 0.22f })
-        content.addView(text("Music, your way.", 30f, Color.WHITE, true), margin(0, 8, 0, 4))
-        content.addView(text("Discover a sound that feels like you.", 14f, muted, false), margin(0, 0, 0, 22))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(text("MELODIFY", 13f, accent, true).apply { letterSpacing = 0.24f })
+        brand.addView(text("Feel every beat.", 13f, muted, false), margin(0, 3, 0, 0))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val avatar = TextView(this).apply {
+            text = "♫"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = roundedGradient()
+        }
+        header.addView(avatar, LinearLayout.LayoutParams(dp(46), dp(46)))
+        content.addView(header, margin(0, 0, 0, 22))
+
+        content.addView(text("GOOD EVENING", 11f, muted, true).apply { letterSpacing = 0.16f })
+        content.addView(text("Your sound,\nyour universe.", 31f, Color.WHITE, true), margin(0, 7, 0, 16))
 
         val search = EditText(this).apply {
-            hint = "Search songs, artists and albums"
+            hint = "⌕   Search songs, artists, albums"
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 14f
             setSingleLine(true)
-            setPadding(dp(16), 0, dp(16), 0)
-            background = rounded(panel, 16)
+            setPadding(dp(17), 0, dp(17), 0)
+            background = rounded(panel, 18)
             isFocusable = false
             setOnClickListener { render("SEARCH") }
         }
         content.addView(search, LinearLayout.LayoutParams(-1, dp(54)))
 
-        content.addView(text("Made for your mood", 20f, Color.WHITE, true), margin(0, 28, 0, 12))
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedGradient()
-            setPadding(dp(20), dp(20), dp(20), dp(20))
+            setPadding(dp(18), dp(14), dp(18), dp(20))
         }
-        hero.gravity = Gravity.CENTER_HORIZONTAL
-        hero.addView(AnimeMascotView(this), LinearLayout.LayoutParams(-1, dp(178)))
-        hero.addView(text("YOUR SOUND. YOUR SPACE.", 11f, Color.WHITE, true))
-        hero.addView(text("Turn up the\nfeeling.", 28f, Color.WHITE, true), margin(0, 12, 0, 8))
-        hero.addView(text("A fresh music experience is taking shape.", 13f, Color.WHITE, false))
-        content.addView(hero, margin(0, 0, 0, 24))
+        val heroTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heroTop.addView(text("MELODIFY EXCLUSIVE", 10f, Color.WHITE, true).apply { letterSpacing = 0.15f },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        heroTop.addView(text("✦  01", 11f, Color.WHITE, true))
+        hero.addView(heroTop)
+        hero.addView(AnimeMascotView(this), LinearLayout.LayoutParams(-1, dp(226)))
+        hero.addView(text("YOUR PERSONAL DJ", 10f, Color.WHITE, true).apply { letterSpacing = 0.18f },
+            margin(0, 2, 0, 7))
+        hero.addView(text("Turn the night\ninto a vibe.", 27f, Color.WHITE, true))
+        hero.addView(text("A world of music, made around you.", 12f, 0xFFE8DFFF.toInt(), false),
+            margin(0, 7, 0, 14))
+        hero.addView(actionButton("EXPLORE MUSIC  →").apply {
+            background = rounded(Color.WHITE, 15)
+            setTextColor(Color.rgb(75, 48, 130))
+            setOnClickListener { render("SEARCH") }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        content.addView(hero, margin(0, 20, 0, 22))
 
-        content.addView(text("Explore", 20f, Color.WHITE, true), margin(0, 0, 0, 12))
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(feature("Discover", "Explore music"), LinearLayout.LayoutParams(0, dp(112), 1f))
-        row.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
-        row.addView(feature("Your library", "Your saved music"), LinearLayout.LayoutParams(0, dp(112), 1f).apply {
-            // Keep the two cards visually balanced.
-        })
-        row.getChildAt(0).setOnClickListener { render("SEARCH") }
-        row.getChildAt(2).setOnClickListener { render("LIBRARY") }
-        content.addView(row)
+        val moodHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        moodHeader.addView(text("Pick your mood", 20f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+        moodHeader.addView(text("VIEW ALL  →", 10f, accent, true).apply { setOnClickListener { render("SEARCH") } })
+        content.addView(moodHeader, margin(0, 0, 0, 12))
+        val moods = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("✦  Chill", "♫  Focus", "☾  Late night", "⚡  Energy").forEachIndexed { i, label ->
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                background = rounded(if (i == 0) accent else panel, 30)
+                setOnClickListener { render("SEARCH") }
+            }
+            moods.addView(chip, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(8) })
+        }
+        val moodScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(moods)
+        }
+        content.addView(moodScroll, margin(0, 0, 0, 24))
 
-        content.addView(text("PLAYER PREVIEW", 11f, accent, true), margin(0, 28, 0, 8))
-        val player = LinearLayout(this).apply {
+        val madeHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        madeHeader.addView(text("Made for you", 20f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+        madeHeader.addView(text("SEE ALL  →", 10f, accent, true).apply { setOnClickListener { render("SEARCH") } })
+        content.addView(madeHeader, margin(0, 0, 0, 12))
+        val albums = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        albums.addView(artCard("Purple\nfrequency", "ELECTRONIC • MIX", intArrayOf(0xFF6E36C8.toInt(), 0xFF24123F.toInt()), "♫"),
+            LinearLayout.LayoutParams(dp(154), dp(188)).apply { rightMargin = dp(12) })
+        albums.addView(artCard("After\ndark", "NIGHT DRIVE", intArrayOf(0xFFDB5A86.toInt(), 0xFF4B1E58.toInt()), "☾"),
+            LinearLayout.LayoutParams(dp(154), dp(188)).apply { rightMargin = dp(12) })
+        albums.addView(artCard("Deep\nfocus", "CHILL • AMBIENT", intArrayOf(0xFF248D91.toInt(), 0xFF17334B.toInt()), "◉"),
+            LinearLayout.LayoutParams(dp(154), dp(188)))
+        val albumScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(albums)
+        }
+        content.addView(albumScroll)
+
+        content.addView(text("Your listening space", 20f, Color.WHITE, true), margin(0, 24, 0, 12))
+        val library = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = rounded(panel, 18)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            setOnClickListener { render("LIBRARY") }
         }
-        val trackInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        trackInfo.addView(text("Your music player", 15f, Color.WHITE, true))
-        trackInfo.addView(text(nowPlayingLabel, 12f, muted, false), margin(0, 4, 0, 0))
-        player.addView(trackInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        val play = Button(this).apply {
-            text = "▶"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            background = rounded(accent, 50)
-            setOnClickListener {
-                Toast.makeText(this@MainActivity, "Music playback is coming in the next update.", Toast.LENGTH_SHORT).show()
-            }
-        }
-        player.addView(play, LinearLayout.LayoutParams(dp(48), dp(48)))
-        content.addView(player)
-        content.addView(text("Equalizer • Bass Boost • Themes", 12f, muted, false), margin(0, 14, 0, 8))
+        library.addView(text("▣", 26f, accent, true), LinearLayout.LayoutParams(dp(42), -2))
+        val libText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        libText.addView(text("Your library", 15f, Color.WHITE, true))
+        libText.addView(text("Keep your favourites close", 11f, muted, false), margin(0, 4, 0, 0))
+        library.addView(libText, LinearLayout.LayoutParams(0, -2, 1f))
+        library.addView(text("→", 22f, accent, true))
+        content.addView(library)
+        content.addView(View(this), LinearLayout.LayoutParams(1, dp(12)))
     }
+
+    private fun artCard(title: String, subtitle: String, colors: IntArray, symbol: String): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+                cornerRadius = dp(20).toFloat()
+            }
+            setPadding(dp(13), dp(13), dp(12), dp(13))
+            addView(text(symbol, 34f, Color.WHITE, true), LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(text(title, 19f, Color.WHITE, true))
+            addView(text(subtitle, 9f, 0xFFE8E1F4.toInt(), true), margin(0, 5, 0, 0))
+            setOnClickListener { render("SEARCH") }
+        }
 
 
     private inner class AnimeMascotView(context: android.content.Context) : View(context) {
