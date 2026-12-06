@@ -354,40 +354,49 @@ class MainActivity : Activity() {
         controls.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
         controls.addView(actionButton("Stop").apply { setOnClickListener { stopPlayback() } }, LinearLayout.LayoutParams(0, dp(50), 1f))
         content.addView(controls, margin(0, 10, 0, 0))
-        content.addView(infoPanel("Full-track catalogue", "Search uses Audius independent artists. Track length is shown in the results; availability depends on each artist and provider."), margin(0, 20, 0, 0))
+        content.addView(infoPanel("Full-track catalogue", "Search uses a Mochy-style source provider. JioSaavn is strongest for Bollywood and Indian regional music; availability can vary by track and source."), margin(0, 20, 0, 0))
     }
 
     private fun searchCatalog(term: String, results: LinearLayout) {
         results.removeAllViews()
-        results.addView(text("Searching full tracks...", 14f, muted, false))
+        results.addView(text("Searching JioSaavn full tracks...", 14f, muted, false))
         Thread {
             try {
-                val encoded = URLEncoder.encode(term, "UTF-8")
-                val endpoint = "https://api.audius.co/v1/tracks/search?query=$encoded&limit=25&app_name=Melodify"
+                val encoded = URLEncoder.encode(term, "UTF-8").replace("+", "%20")
+                val endpoint = "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=android&p=1&n=25&q=$encoded"
                 val connection = URL(endpoint).openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 15000
-                connection.readTimeout = 15000
+                connection.readTimeout = 20000
                 connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/134.0.0.0 Mobile Safari/537.36")
+                connection.setRequestProperty("Cookie", "explicit_content=1")
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
-                val json = JSONObject(response)
-                val array = json.optJSONArray("data")
+                val root = JSONObject(response)
+                val array = root.optJSONArray("results")
                 runOnUiThread {
                     results.removeAllViews()
                     if (array == null || array.length() == 0) {
-                        results.addView(infoPanel("No full tracks found", "Try another artist or song."))
+                        results.addView(infoPanel("No tracks found", "Try another song, artist, or spelling."))
                         return@runOnUiThread
                     }
                     for (i in 0 until array.length()) {
-                        val item = array.getJSONObject(i)
-                        val id = item.optString("id", "")
-                        val title = item.optString("title", "Unknown track")
-                        val artist = item.optJSONObject("user")?.optString("name", "Independent artist") ?: "Independent artist"
-                        val duration = item.optInt("duration", 0)
-                        val streamableValue = item.opt("isStreamable")
-                        val streamable = streamableValue == null || streamableValue == JSONObject.NULL ||
-                            streamableValue.toString().equals("true", ignoreCase = true)
+                        val item = array.optJSONObject(i) ?: continue
+                        val more = item.optJSONObject("more_info") ?: continue
+                        val encrypted = more.optString("encrypted_media_url", "")
+                        if (encrypted.isBlank() || encrypted == "null") continue
+                        val title = htmlUnescape(item.optString("title", "Unknown track"))
+                        val artistMap = more.optJSONObject("artistMap")
+                        val primary = artistMap?.optJSONArray("primary_artists")
+                        val artist = if (primary != null && primary.length() > 0) {
+                            (0 until primary.length()).mapNotNull { primary.optJSONObject(it)?.optString("name") }
+                                .filter { !it.isNullOrBlank() }.joinToString(", ")
+                        } else htmlUnescape(more.optString("singers", "Artist unavailable"))
+                        val album = htmlUnescape(more.optString("album", ""))
+                        val duration = more.optString("duration", "0").toIntOrNull() ?: 0
+                        val streamUrl = decryptSaavnUrl(encrypted)
+                        if (streamUrl.isNullOrBlank()) continue
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
@@ -396,31 +405,47 @@ class MainActivity : Activity() {
                         }
                         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                         details.addView(text(title, 15f, Color.WHITE, true))
-                        details.addView(text("$artist • ${formatDuration(duration)} • FULL TRACK", 11f, muted, false), margin(0, 5, 0, 0))
+                        details.addView(text("$artist • \${formatDuration(duration)} • JIOSAAVN", 11f, muted, false), margin(0, 5, 0, 0))
+                        if (album.isNotBlank()) details.addView(text(album, 10f, muted, false), margin(0, 3, 0, 0))
                         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                         val play = Button(this).apply {
-                            text = if (id.isBlank() || !streamable) "N/A" else "▶"
+                            text = "▶"
                             isAllCaps = false
                             setTextColor(Color.WHITE)
                             background = rounded(accent, 30)
-                            isEnabled = id.isNotBlank() && streamable
-                            setOnClickListener {
-                                val streamUrl = "https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify"
-                                startStream(streamUrl, "$title — $artist")
-                            }
+                            setOnClickListener { startStream(streamUrl, "$title — $artist") }
                         }
                         row.addView(play, LinearLayout.LayoutParams(dp(48), dp(44)))
                         results.addView(row, margin(0, 0, 0, 9))
+                    }
+                    if (results.childCount == 0) {
+                        results.addView(infoPanel("No playable tracks found", "The provider did not return playable stream links for this search."))
                     }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     results.removeAllViews()
-                    results.addView(infoPanel("Full-track search unavailable", "Check internet and try again. If this keeps happening, the music provider may be temporarily unavailable."))
+                    results.addView(infoPanel("Music source unavailable", "JioSaavn did not respond. Try again later or use another source."))
                 }
             }
         }.start()
     }
+
+    private fun decryptSaavnUrl(encrypted: String): String? = runCatching {
+        val cipher = javax.crypto.Cipher.getInstance("DES/ECB/PKCS5Padding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec("38346591".toByteArray(), "DES"))
+        val decoded = android.util.Base64.decode(encrypted.trim(), android.util.Base64.DEFAULT)
+        cipher.doFinal(decoded).toString(Charsets.UTF_8).trim()
+    }.getOrNull()?.takeIf { it.startsWith("http") }
+
+    private fun htmlUnescape(value: String): String = value
+        .replace("&quot;", "\"")
+        .replace("&#039;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+        .trim()
 
     private fun formatDuration(seconds: Int): String {
         if (seconds <= 0) return "Full track"
