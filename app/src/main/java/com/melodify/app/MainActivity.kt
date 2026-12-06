@@ -53,6 +53,9 @@ class MainActivity : Activity() {
     private var currentTab = "HOME"
     private var exoPlayer: ExoPlayer? = null
     private var currentStreamUrl: String? = null
+    private data class Track(val title: String, val artist: String, val streamUrl: String, val source: String)
+    private val queueTracks = mutableListOf<Track>()
+    private var currentQueueIndex = -1
     private var nowPlayingLabel = "No stream playing"
     private var currentTrackTitle = "Online audio"
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -449,8 +452,16 @@ class MainActivity : Activity() {
                 render("NOW_PLAYING")
             }
         }
+        controls.addView(actionButton("PREV").apply {
+            setOnClickListener {
+                val p = exoPlayer
+                if (p != null && p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
+                else Toast.makeText(this@MainActivity, "No previous track", Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
         controls.addView(shuffle, LinearLayout.LayoutParams(0, dp(46), 1f))
-        controls.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
+        controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
         val play = Button(this).apply {
             text = if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶"
             textSize = 23f
@@ -459,7 +470,15 @@ class MainActivity : Activity() {
             setOnClickListener { togglePlayback(); render("NOW_PLAYING") }
         }
         controls.addView(play, LinearLayout.LayoutParams(dp(64), dp(58)))
-        controls.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
+        controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
+        controls.addView(actionButton("NEXT").apply {
+            setOnClickListener {
+                val p = exoPlayer
+                if (p != null && p.hasNextMediaItem()) p.seekToNextMediaItem()
+                else Toast.makeText(this@MainActivity, "No next track", Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
         val repeat = actionButton(when (repeatMode) {
             Player.REPEAT_MODE_ONE -> "REPEAT 1"
             Player.REPEAT_MODE_ALL -> "REPEAT ALL"
@@ -533,31 +552,10 @@ class MainActivity : Activity() {
             }
         }, margin(0, 12, 0, 0))
         content.addView(results, margin(0, 18, 0, 0))
-        content.addView(text("PLAY FROM A LINK", 12f, accent, true), margin(0, 26, 0, 8))
-        val urlInput = EditText(this).apply {
-            hint = "Direct audio URL (MP3 / HLS)"
-            setHintTextColor(muted)
-            setTextColor(if (lightTheme) Color.BLACK else Color.WHITE)
-            textSize = 13f
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            setPadding(dp(16), 0, dp(16), 0)
-            background = rounded(panel, 16)
-        }
-        content.addView(urlInput, LinearLayout.LayoutParams(-1, dp(52)))
-        content.addView(actionButton("Play stream link").apply {
-            setOnClickListener { val link = urlInput.text.toString().trim(); if (link.isBlank()) urlInput.error = "Paste a direct audio URL" else startStream(link, "Online stream") }
-        }, margin(0, 10, 0, 0))
-        content.addView(infoPanel("Now playing", nowPlayingLabel), margin(0, 22, 0, 0))
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        controls.addView(actionButton("Pause / Resume").apply { setOnClickListener { togglePlayback() } }, LinearLayout.LayoutParams(0, dp(50), 1f))
-        controls.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
-        controls.addView(actionButton("Stop").apply { setOnClickListener { stopPlayback() } }, LinearLayout.LayoutParams(0, dp(50), 1f))
-        content.addView(controls, margin(0, 10, 0, 0))
-        content.addView(infoPanel("Music catalogue", "JioSaavn provides Indian and regional results; Audius adds independent English and international tracks. Availability varies by track and provider."), margin(0, 20, 0, 0))
     }
 
     private fun searchCatalog(term: String, results: LinearLayout) {
+        queueTracks.clear()
         results.removeAllViews()
         results.addView(text("Searching Bollywood, Punjabi, Bhojpuri and English sources...", 14f, muted, false))
         Thread {
@@ -593,8 +591,10 @@ class MainActivity : Activity() {
                         val album = htmlUnescape(more.optString("album", ""))
                         val duration = more.optString("duration", "0").toIntOrNull() ?: 0
                         val streamUrl = decryptSaavnUrl(encrypted) ?: continue
+                        val track = Track(title, artist, streamUrl, "JioSaavn")
+                        queueTracks.add(track)
                         results.addView(trackResultRow(title, artist, formatDuration(duration), "JioSaavn", album) {
-                            startStream(streamUrl, "$title — $artist")
+                            playQueuedTrack(track)
                         }, margin(0, 0, 0, 9))
                         added++
                     }
@@ -633,8 +633,10 @@ class MainActivity : Activity() {
                         val title = item.optString("title", "Unknown track")
                         val artist = item.optJSONObject("user")?.optString("name", "Independent artist") ?: "Independent artist"
                         val duration = item.optInt("duration", 0)
+                        val track = Track(title, artist, "https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify", "Audius")
+                        queueTracks.add(track)
                         results.addView(trackResultRow(title, artist, formatDuration(duration), "Audius", "") {
-                            startStream("https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify", "$title — $artist")
+                            playQueuedTrack(track)
                         }, margin(0, 0, 0, 9))
                     }
                 }
@@ -691,6 +693,31 @@ class MainActivity : Activity() {
         return String.format(java.util.Locale.US, "%d:%02d", seconds / 60, seconds % 60)
     }
 
+    private fun playQueuedTrack(track: Track) {
+        val index = queueTracks.indexOf(track)
+        if (index < 0) return
+        val player = exoPlayer ?: ExoPlayer.Builder(this).build().also { exoPlayer = it }
+        player.volume = 1.0f
+        if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
+        val items = queueTracks.mapIndexed { i, item ->
+            MediaItem.Builder()
+                .setUri(item.streamUrl)
+                .setMediaId(i.toString())
+                .build()
+        }
+        currentQueueIndex = index
+        currentStreamUrl = track.streamUrl
+        currentTrackTitle = "${track.title} — ${track.artist}"
+        nowPlayingLabel = "Buffering: $currentTrackTitle"
+        player.setMediaItems(items, index, 0L)
+        player.shuffleModeEnabled = shuffleEnabled
+        player.repeatMode = repeatMode
+        player.prepare()
+        player.play()
+        if (currentTab == "SEARCH") render("SEARCH")
+        Toast.makeText(this, "Playing from queue", Toast.LENGTH_SHORT).show()
+    }
+
     private fun startStream(url: String, title: String = "Online audio") {
         val uri = android.net.Uri.parse(url)
         if ((uri.scheme != "https" && uri.scheme != "http") || uri.host.isNullOrBlank()) {
@@ -701,6 +728,17 @@ class MainActivity : Activity() {
             val player = exoPlayer ?: ExoPlayer.Builder(this).build().also { created ->
                 created.addListener(object : Player.Listener {
                     override fun onAudioSessionIdChanged(audioSessionId: Int) { attachAudioEffects(audioSessionId) }
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        val index = mediaItem?.mediaId?.toIntOrNull() ?: -1
+                        if (index in queueTracks.indices) {
+                            currentQueueIndex = index
+                            val track = queueTracks[index]
+                            currentTrackTitle = "${track.title} — ${track.artist}"
+                            currentStreamUrl = track.streamUrl
+                            nowPlayingLabel = "Playing: $currentTrackTitle"
+                            if (currentTab == "NOW_PLAYING" || currentTab == "SEARCH") render(currentTab)
+                        }
+                    }
                     override fun onPlayerError(error: PlaybackException) {
                         nowPlayingLabel = "Playback error: check the stream URL"
                         if (currentTab == "SEARCH") render("SEARCH")
