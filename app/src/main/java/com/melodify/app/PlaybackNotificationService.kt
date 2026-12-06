@@ -54,7 +54,7 @@ class PlaybackNotificationService : Service() {
             }
             ACTION_STOP -> {
                 sharedPlayer?.stop()
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopForeground(true)
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -95,7 +95,12 @@ class PlaybackNotificationService : Service() {
             this, 100, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            Notification.Builder(this).setPriority(Notification.PRIORITY_LOW)
+        }
+        return builder
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(trackTitle)
             .setContentText(if (playing) "Playing music" else "Playback paused")
