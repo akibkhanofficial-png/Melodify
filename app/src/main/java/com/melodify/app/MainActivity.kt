@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private var currentStreamUrl: String? = null
     private data class Track(val title: String, val artist: String, val streamUrl: String, val source: String)
     private val queueTracks = mutableListOf<Track>()
+    private val activeQueueTracks = mutableListOf<Track>()
     private var currentQueueIndex = -1
     private var nowPlayingLabel = "No stream playing"
     private var currentTrackTitle = "Online audio"
@@ -699,7 +700,9 @@ class MainActivity : Activity() {
         val player = exoPlayer ?: ExoPlayer.Builder(this).build().also { exoPlayer = it }
         player.volume = 1.0f
         if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
-        val items = queueTracks.mapIndexed { i, item ->
+        activeQueueTracks.clear()
+        activeQueueTracks.addAll(queueTracks)
+        val items = activeQueueTracks.mapIndexed { i, item ->
             MediaItem.Builder()
                 .setUri(item.streamUrl)
                 .setMediaId(i.toString())
@@ -730,9 +733,9 @@ class MainActivity : Activity() {
                     override fun onAudioSessionIdChanged(audioSessionId: Int) { attachAudioEffects(audioSessionId) }
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         val index = mediaItem?.mediaId?.toIntOrNull() ?: -1
-                        if (index in queueTracks.indices) {
+                        if (index in activeQueueTracks.indices) {
                             currentQueueIndex = index
-                            val track = queueTracks[index]
+                            val track = activeQueueTracks[index]
                             currentTrackTitle = "${track.title} — ${track.artist}"
                             currentStreamUrl = track.streamUrl
                             nowPlayingLabel = "Playing: $currentTrackTitle"
