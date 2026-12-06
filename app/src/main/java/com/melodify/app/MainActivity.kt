@@ -529,25 +529,57 @@ class MainActivity : Activity() {
     }
 
     private fun bottomNav(): LinearLayout {
-        val nav = LinearLayout(this).apply {
+        val shell = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(4))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(if (lightTheme) Color.rgb(236, 232, 245) else Color.rgb(22, 23, 39), 25)
+            elevation = dp(12).toFloat()
         }
-        listOf("HOME", "SEARCH", "LIBRARY", "SETTINGS").forEach { label ->
-            val selected = currentTab == label
-            val item = TextView(this).apply {
+        val items = listOf(
+            Triple("HOME", "⌂", "Home"),
+            Triple("SEARCH", "⌕", "Search"),
+            Triple("LIBRARY", "▤", "Library"),
+            Triple("SETTINGS", "⚙", "Settings")
+        )
+        items.forEach { (tab, glyph, label) ->
+            val selected = currentTab == tab
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(7), dp(3), dp(7))
+                background = if (selected) rounded(
+                    if (lightTheme) Color.rgb(218, 207, 246) else Color.rgb(63, 43, 96), 18
+                ) else rounded(Color.TRANSPARENT, 18)
+                setOnClickListener { render(tab) }
+            }
+            val icon = TextView(this).apply {
+                text = glyph
+                textSize = 22f
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (selected) accent else muted)
+            }
+            val caption = TextView(this).apply {
                 text = label
                 textSize = 10f
-                typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
+                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 setTextColor(if (selected) accent else muted)
-                setPadding(dp(5), dp(8), dp(5), dp(8))
-                setOnClickListener { render(label) }
+                setPadding(0, dp(2), 0, 0)
             }
-            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(icon)
+            item.addView(caption)
+            shell.addView(item, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                leftMargin = dp(3)
+                rightMargin = dp(3)
+            })
         }
-        return nav
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(7), dp(2), dp(2))
+            addView(shell, LinearLayout.LayoutParams(-1, -2))
+        }
     }
 
     private fun feature(title: String, subtitle: String): View = LinearLayout(this).apply {
