@@ -1,6 +1,12 @@
 package com.melodify.app
 
 import android.app.Activity
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -79,6 +85,8 @@ class MainActivity : Activity() {
             background = roundedGradient()
             setPadding(dp(20), dp(20), dp(20), dp(20))
         }
+        hero.gravity = Gravity.CENTER_HORIZONTAL
+        hero.addView(AnimeMascotView(this), LinearLayout.LayoutParams(-1, dp(178)))
         hero.addView(text("YOUR SOUND. YOUR SPACE.", 11f, Color.WHITE, true))
         hero.addView(text("Turn up the\nfeeling.", 28f, Color.WHITE, true), margin(0, 12, 0, 8))
         hero.addView(text("A fresh music experience is taking shape.", 13f, Color.WHITE, false))
@@ -118,6 +126,100 @@ class MainActivity : Activity() {
         player.addView(play, LinearLayout.LayoutParams(dp(48), dp(48)))
         content.addView(player)
         content.addView(text("Equalizer • Bass Boost • Themes", 12f, muted, false), margin(0, 14, 0, 8))
+    }
+
+
+    private inner class AnimeMascotView(context: android.content.Context) : View(context) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var bob = 0f
+        private var blink = 1f
+        private val bobAnimator = ValueAnimator.ofFloat(-5f, 5f).apply {
+            duration = 1800
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { bob = it.animatedValue as Float; invalidate() }
+        }
+        private val blinkAnimator = ValueAnimator.ofFloat(1f, 0.12f, 1f).apply {
+            duration = 260
+            startDelay = 1800
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { blink = it.animatedValue as Float; invalidate() }
+        }
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            bobAnimator.start()
+            blinkAnimator.start()
+        }
+        override fun onDetachedFromWindow() {
+            bobAnimator.cancel()
+            blinkAnimator.cancel()
+            super.onDetachedFromWindow()
+        }
+        private fun fill(c: Int) { p.color = c; p.style = Paint.Style.FILL }
+        private fun oval(c: Canvas, x: Float, y: Float, rx: Float, ry: Float, col: Int) {
+            fill(col)
+            c.drawOval(x-rx, y-ry, x+rx, y+ry, p)
+        }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val scale = minOf(width / 230f, height / 178f)
+            canvas.save()
+            canvas.translate(width / 2f, height / 2f + bob)
+            canvas.scale(scale, scale)
+            fill(0x557E57FF)
+            canvas.drawCircle(0f, 0f, 76f, p)
+            oval(canvas, 0f, 27f, 65f, 73f, 0xFF21152F.toInt())
+            fill(0xFF171522.toInt())
+            canvas.drawRoundRect(RectF(-49f, 44f, 49f, 104f), 24f, 24f, p)
+            fill(0xFF8D45E8.toInt())
+            canvas.drawRoundRect(RectF(-49f, 72f, -34f, 104f), 7f, 7f, p)
+            canvas.drawRoundRect(RectF(34f, 72f, 49f, 104f), 7f, 7f, p)
+            fill(0xFFFFD8D5.toInt())
+            canvas.drawRoundRect(RectF(-13f, 33f, 13f, 57f), 8f, 8f, p)
+            oval(canvas, 0f, -10f, 43f, 53f, 0xFFFFDCD8.toInt())
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 10f
+            p.color = 0xFF9C58FF.toInt()
+            canvas.drawArc(RectF(-49f, -64f, 49f, 38f), 185f, 170f, false, p)
+            p.style = Paint.Style.FILL
+            fill(0xFF34214E.toInt())
+            canvas.drawRoundRect(RectF(-56f, -23f, -39f, 17f), 8f, 8f, p)
+            canvas.drawRoundRect(RectF(39f, -23f, 56f, 17f), 8f, 8f, p)
+            fill(0xFFC78AFF.toInt())
+            canvas.drawCircle(-47f, -3f, 5f, p)
+            canvas.drawCircle(47f, -3f, 5f, p)
+            val fringe = Path().apply {
+                moveTo(-43f, -20f); quadTo(-47f, -70f, -8f, -62f)
+                quadTo(30f, -70f, 43f, -24f); quadTo(22f, -37f, 8f, -24f)
+                quadTo(-8f, -42f, -22f, -20f); quadTo(-34f, -30f, -43f, -20f)
+                close()
+            }
+            fill(0xFF21152F.toInt())
+            canvas.drawPath(fringe, p)
+            p.color = 0xFF9D55F4.toInt()
+            p.strokeWidth = 3f
+            p.style = Paint.Style.STROKE
+            canvas.drawLine(20f, -55f, 32f, -34f, p)
+            p.style = Paint.Style.FILL
+            fill(0xFF38203F.toInt())
+            canvas.drawOval(RectF(-27f, -13f, -12f, 12f * blink), p)
+            canvas.drawOval(RectF(12f, -13f, 27f, 12f * blink), p)
+            fill(Color.WHITE)
+            canvas.drawCircle(-20f, -7f, 4f, p)
+            canvas.drawCircle(19f, -7f, 4f, p)
+            fill(0xFFFF8EAD.toInt())
+            canvas.drawCircle(-34f, 15f, 5f, p)
+            canvas.drawCircle(34f, 15f, 5f, p)
+            p.color = 0xFF9C456B.toInt()
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 2f
+            canvas.drawArc(RectF(-7f, 10f, 7f, 22f), 10f, 160f, false, p)
+            p.style = Paint.Style.FILL
+            fill(0xFFE1B7FF.toInt())
+            canvas.drawCircle(0f, 48f, 4f, p)
+            canvas.restore()
+        }
     }
 
     private fun renderSearch() {
