@@ -23,6 +23,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
 class MainActivity : Activity() {
     private var bg = Color.rgb(12, 14, 25)
@@ -43,6 +47,7 @@ class MainActivity : Activity() {
     private var exoPlayer: ExoPlayer? = null
     private var currentStreamUrl: String? = null
     private var nowPlayingLabel = "No stream playing"
+    private var currentTrackTitle = "Online audio"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -242,36 +247,109 @@ class MainActivity : Activity() {
     }
 
     private fun renderSearch() {
-        content.addView(text("ONLINE PLAYER", 14f, accent, true))
-        content.addView(text("Play music from a stream link.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
-        content.addView(text("Paste a direct audio URL (.mp3, .m4a or supported HLS stream).", 14f, muted, false), margin(0, 0, 0, 20))
-        val urlInput = EditText(this).apply {
-            hint = "https://example.com/audio.mp3"
+        content.addView(text("DISCOVER MUSIC", 14f, accent, true))
+        content.addView(text("Find your next track.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
+        content.addView(text("Search songs, artists and albums.", 14f, muted, false), margin(0, 0, 0, 18))
+        val query = EditText(this).apply {
+            hint = "Song or artist name"
             setHintTextColor(muted)
             setTextColor(if (lightTheme) Color.BLACK else Color.WHITE)
             textSize = 14f
+            setSingleLine(true)
+            setPadding(dp(16), 0, dp(16), 0)
+            background = rounded(panel, 16)
+        }
+        content.addView(query, LinearLayout.LayoutParams(-1, dp(54)))
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(actionButton("Search music").apply {
+            setOnClickListener {
+                val term = query.text.toString().trim()
+                if (term.isBlank()) query.error = "Enter a song or artist" else searchCatalog(term, results)
+            }
+        }, margin(0, 12, 0, 0))
+        content.addView(results, margin(0, 18, 0, 0))
+        content.addView(text("PLAY FROM A LINK", 12f, accent, true), margin(0, 26, 0, 8))
+        val urlInput = EditText(this).apply {
+            hint = "Direct audio URL (MP3 / HLS)"
+            setHintTextColor(muted)
+            setTextColor(if (lightTheme) Color.BLACK else Color.WHITE)
+            textSize = 13f
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setPadding(dp(16), 0, dp(16), 0)
             background = rounded(panel, 16)
         }
-        content.addView(urlInput, LinearLayout.LayoutParams(-1, dp(54)))
-        content.addView(actionButton("Play stream").apply {
-            setOnClickListener {
-                val url = urlInput.text.toString().trim()
-                if (url.isBlank()) urlInput.error = "Paste a direct audio URL" else startStream(url)
-            }
-        }, margin(0, 14, 0, 0))
+        content.addView(urlInput, LinearLayout.LayoutParams(-1, dp(52)))
+        content.addView(actionButton("Play stream link").apply {
+            setOnClickListener { val link = urlInput.text.toString().trim(); if (link.isBlank()) urlInput.error = "Paste a direct audio URL" else startStream(link, "Online stream") }
+        }, margin(0, 10, 0, 0))
         content.addView(infoPanel("Now playing", nowPlayingLabel), margin(0, 22, 0, 0))
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        controls.addView(actionButton("Pause / Resume").apply { setOnClickListener { togglePlayback() } }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        controls.addView(actionButton("Pause / Resume").apply { setOnClickListener { togglePlayback() } }, LinearLayout.LayoutParams(0, dp(50), 1f))
         controls.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
-        controls.addView(actionButton("Stop").apply { setOnClickListener { stopPlayback() } }, LinearLayout.LayoutParams(0, dp(52), 1f))
-        content.addView(controls, margin(0, 12, 0, 0))
-        content.addView(infoPanel("Supported sources", "This first player build plays direct audio URLs that permit streaming. It does not search YouTube or bypass provider restrictions. A licensed music catalogue connection is a separate next step."), margin(0, 22, 0, 0))
+        controls.addView(actionButton("Stop").apply { setOnClickListener { stopPlayback() } }, LinearLayout.LayoutParams(0, dp(50), 1f))
+        content.addView(controls, margin(0, 10, 0, 0))
+        content.addView(infoPanel("Preview catalogue", "Search results use Apple iTunes previews, usually around 30 seconds. Full-song rights and a licensed full music catalogue are not included."), margin(0, 20, 0, 0))
     }
 
-    private fun startStream(url: String) {
+    private fun searchCatalog(term: String, results: LinearLayout) {
+        results.removeAllViews()
+        results.addView(text("Searching...", 14f, muted, false))
+        Thread {
+            try {
+                val encoded = URLEncoder.encode(term, "UTF-8")
+                val connection = URL("https://itunes.apple.com/search?term=$encoded&entity=song&limit=25").openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 12000
+                connection.readTimeout = 12000
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val json = JSONObject(response)
+                val array = json.optJSONArray("results")
+                runOnUiThread {
+                    results.removeAllViews()
+                    if (array == null || array.length() == 0) {
+                        results.addView(infoPanel("No results", "Try another song or artist name."))
+                        return@runOnUiThread
+                    }
+                    for (i in 0 until array.length()) {
+                        val item = array.getJSONObject(i)
+                        val title = item.optString("trackName", "Unknown track")
+                        val artist = item.optString("artistName", "Unknown artist")
+                        val album = item.optString("collectionName", "Single")
+                        val preview = item.optString("previewUrl", "")
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            background = rounded(panel, 14)
+                            setPadding(dp(14), dp(12), dp(12), dp(12))
+                        }
+                        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                        details.addView(text(title, 15f, Color.WHITE, true))
+                        details.addView(text("$artist • $album", 12f, muted, false), margin(0, 5, 0, 0))
+                        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                        val play = Button(this).apply {
+                            text = if (preview.isBlank()) "N/A" else "▶"
+                            isAllCaps = false
+                            setTextColor(Color.WHITE)
+                            background = rounded(accent, 30)
+                            isEnabled = preview.isNotBlank()
+                            setOnClickListener { startStream(preview, "$title — $artist") }
+                        }
+                        row.addView(play, LinearLayout.LayoutParams(dp(48), dp(44)))
+                        results.addView(row, margin(0, 0, 0, 9))
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    results.removeAllViews()
+                    results.addView(infoPanel("Search unavailable", "Check your internet connection and try again."))
+                }
+            }
+        }.start()
+    }
+
+    private fun startStream(url: String, title: String = "Online audio") {
         val uri = android.net.Uri.parse(url)
         if ((uri.scheme != "https" && uri.scheme != "http") || uri.host.isNullOrBlank()) {
             Toast.makeText(this, "Enter a valid http or https audio URL.", Toast.LENGTH_LONG).show()
@@ -286,7 +364,7 @@ class MainActivity : Activity() {
                         Toast.makeText(this@MainActivity, "Could not play this stream. Check that it is a direct audio link.", Toast.LENGTH_LONG).show()
                     }
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_READY) nowPlayingLabel = "Playing online audio"
+                        if (playbackState == Player.STATE_READY) nowPlayingLabel = "Playing: $currentTrackTitle"
                         else if (playbackState == Player.STATE_BUFFERING) nowPlayingLabel = "Buffering..."
                         else if (playbackState == Player.STATE_ENDED) nowPlayingLabel = "Playback finished"
                     }
@@ -294,7 +372,8 @@ class MainActivity : Activity() {
             }
             exoPlayer = player
             currentStreamUrl = url
-            nowPlayingLabel = "Buffering..."
+            currentTrackTitle = title
+            nowPlayingLabel = "Buffering: $title"
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
             player.play()
@@ -314,7 +393,7 @@ class MainActivity : Activity() {
             return
         }
         if (player.isPlaying) { player.pause(); nowPlayingLabel = "Paused" }
-        else { player.play(); nowPlayingLabel = "Playing online audio" }
+        else { player.play(); nowPlayingLabel = "Playing: $currentTrackTitle" }
         if (currentTab == "SEARCH") render("SEARCH")
     }
 
