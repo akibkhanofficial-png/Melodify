@@ -398,6 +398,28 @@ class MainActivity : Activity() {
         }
         content.addView(query, LinearLayout.LayoutParams(-1, dp(54)))
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(text("QUICK EXPLORE BY LANGUAGE", 10f, accent, true), margin(0, 18, 0, 9))
+        val languageChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Bollywood", "Haryanvi", "Punjabi", "Bhojpuri", "English").forEach { language ->
+            val chip = TextView(this).apply {
+                text = language
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                background = rounded(panel, 24)
+                setOnClickListener {
+                    query.setText("$language songs")
+                    searchCatalog("$language songs", results)
+                }
+            }
+            languageChips.addView(chip, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(8) })
+        }
+        val languageScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(languageChips)
+        }
+        content.addView(languageScroll)
         content.addView(actionButton("Search music").apply {
             setOnClickListener {
                 val term = query.text.toString().trim()
