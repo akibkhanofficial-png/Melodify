@@ -27,12 +27,14 @@ import android.media.audiofx.Equalizer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+@UnstableApi
 class MainActivity : Activity() {
     private var bg = Color.rgb(12, 14, 25)
     private var panel = Color.rgb(25, 29, 46)
@@ -61,8 +63,8 @@ class MainActivity : Activity() {
     private var repeatMode = Player.REPEAT_MODE_OFF
     private var bassBoost: BassBoost? = null
     private var equalizer: Equalizer? = null
-    private var bassStrength = getSharedPreferences("melodify_settings", MODE_PRIVATE).getInt("bass_strength", 0).coerceIn(0, 700)
-    private var eqPreset = getSharedPreferences("melodify_settings", MODE_PRIVATE).getString("eq_preset", "Flat") ?: "Flat"
+    private var bassStrength = 0
+    private var eqPreset = "Flat"
     private val progressUpdater = object : Runnable {
         override fun run() {
             val player = exoPlayer
@@ -84,6 +86,8 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
         lightTheme = prefs.getBoolean("light_theme", false)
         accentIndex = prefs.getInt("accent_index", 0).coerceIn(0, accentChoices.lastIndex)
+        bassStrength = prefs.getInt("bass_strength", 0).coerceIn(0, 700)
+        eqPreset = prefs.getString("eq_preset", "Flat") ?: "Flat"
         applyPalette()
         window.statusBarColor = bg
         window.navigationBarColor = bg
@@ -748,7 +752,7 @@ class MainActivity : Activity() {
             val range = eq.bandLevelRange
             val levels = when (eqPreset) {
                 "Bass" -> listOf(5, 4, 2, 0, 1)
-                "Vocal" -> listOf(-2, 1, 4, 4, 2)
+                "Vocal" -> listOf(1, 2, 4, 4, 2)
                 else -> listOf(0, 0, 0, 0, 0)
             }
             for (i in 0 until bands) {
