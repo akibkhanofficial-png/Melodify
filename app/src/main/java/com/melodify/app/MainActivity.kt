@@ -131,7 +131,7 @@ class MainActivity : Activity() {
         }
         val trackInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         trackInfo.addView(text("Your music player", 15f, Color.WHITE, true))
-        trackInfo.addView(text("Online playback is the next step", 12f, muted, false), margin(0, 4, 0, 0))
+        trackInfo.addView(text(nowPlayingLabel, 12f, muted, false), margin(0, 4, 0, 0))
         player.addView(trackInfo, LinearLayout.LayoutParams(0, -2, 1f))
         val play = Button(this).apply {
             text = "▶"
@@ -242,30 +242,94 @@ class MainActivity : Activity() {
     }
 
     private fun renderSearch() {
-        content.addView(text("SEARCH", 14f, accent, true))
-        content.addView(text("Find your next favourite.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
-        content.addView(text("Search songs, artists and albums", 14f, muted, false), margin(0, 0, 0, 20))
-        val query = EditText(this).apply {
-            hint = "What do you want to hear?"
+        content.addView(text("ONLINE PLAYER", 14f, accent, true))
+        content.addView(text("Play music from a stream link.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
+        content.addView(text("Paste a direct audio URL (.mp3, .m4a or supported HLS stream).", 14f, muted, false), margin(0, 0, 0, 20))
+        val urlInput = EditText(this).apply {
+            hint = "https://example.com/audio.mp3"
             setHintTextColor(muted)
-            setTextColor(Color.WHITE)
-            textSize = 15f
+            setTextColor(if (lightTheme) Color.BLACK else Color.WHITE)
+            textSize = 14f
             setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setPadding(dp(16), 0, dp(16), 0)
             background = rounded(panel, 16)
         }
-        content.addView(query, LinearLayout.LayoutParams(-1, dp(54)))
-        val searchButton = actionButton("Search music")
-        searchButton.setOnClickListener {
-            val term = query.text.toString().trim()
-            if (term.isEmpty()) {
-                query.error = "Enter a song or artist"
-            } else {
-                Toast.makeText(this, "Online music search will be connected next. Search: $term", Toast.LENGTH_LONG).show()
+        content.addView(urlInput, LinearLayout.LayoutParams(-1, dp(54)))
+        content.addView(actionButton("Play stream").apply {
+            setOnClickListener {
+                val url = urlInput.text.toString().trim()
+                if (url.isBlank()) urlInput.error = "Paste a direct audio URL" else startStream(url)
             }
+        }, margin(0, 14, 0, 0))
+        content.addView(infoPanel("Now playing", nowPlayingLabel), margin(0, 22, 0, 0))
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        controls.addView(actionButton("Pause / Resume").apply { setOnClickListener { togglePlayback() } }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        controls.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
+        controls.addView(actionButton("Stop").apply { setOnClickListener { stopPlayback() } }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        content.addView(controls, margin(0, 12, 0, 0))
+        content.addView(infoPanel("Supported sources", "This first player build plays direct audio URLs that permit streaming. It does not search YouTube or bypass provider restrictions. A licensed music catalogue connection is a separate next step."), margin(0, 22, 0, 0))
+    }
+
+    private fun startStream(url: String) {
+        val uri = android.net.Uri.parse(url)
+        if ((uri.scheme != "https" && uri.scheme != "http") || uri.host.isNullOrBlank()) {
+            Toast.makeText(this, "Enter a valid http or https audio URL.", Toast.LENGTH_LONG).show()
+            return
         }
-        content.addView(searchButton, margin(0, 14, 0, 0))
-        content.addView(infoPanel("Online music search", "The search screen is ready. A supported music catalogue connection is still needed before real results can appear."), margin(0, 26, 0, 0))
+        try {
+            val player = exoPlayer ?: ExoPlayer.Builder(this).build().also { created ->
+                created.addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        nowPlayingLabel = "Playback error: check the stream URL"
+                        if (currentTab == "SEARCH") render("SEARCH")
+                        Toast.makeText(this@MainActivity, "Could not play this stream. Check that it is a direct audio link.", Toast.LENGTH_LONG).show()
+                    }
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) nowPlayingLabel = "Playing online audio"
+                        else if (playbackState == Player.STATE_BUFFERING) nowPlayingLabel = "Buffering..."
+                        else if (playbackState == Player.STATE_ENDED) nowPlayingLabel = "Playback finished"
+                    }
+                })
+            }
+            exoPlayer = player
+            currentStreamUrl = url
+            nowPlayingLabel = "Buffering..."
+            player.setMediaItem(MediaItem.fromUri(uri))
+            player.prepare()
+            player.play()
+            Toast.makeText(this, "Starting online stream...", Toast.LENGTH_SHORT).show()
+            if (currentTab == "SEARCH") render("SEARCH")
+        } catch (e: Exception) {
+            nowPlayingLabel = "Unable to start stream"
+            Toast.makeText(this, "Unable to start player.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun togglePlayback() {
+        val player = exoPlayer
+        if (player == null || currentStreamUrl == null) {
+            render("SEARCH")
+            Toast.makeText(this, "Paste an audio stream URL to start playing.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (player.isPlaying) { player.pause(); nowPlayingLabel = "Paused" }
+        else { player.play(); nowPlayingLabel = "Playing online audio" }
+        if (currentTab == "SEARCH") render("SEARCH")
+    }
+
+    private fun stopPlayback() {
+        exoPlayer?.stop()
+        currentStreamUrl = null
+        nowPlayingLabel = "No stream playing"
+        if (currentTab == "SEARCH") render("SEARCH")
+        Toast.makeText(this, "Playback stopped.", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onDestroy() {
+        exoPlayer?.release()
+        exoPlayer = null
+        super.onDestroy()
     }
 
     private fun renderLibrary() {
