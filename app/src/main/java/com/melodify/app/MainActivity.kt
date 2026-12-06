@@ -40,6 +40,9 @@ class MainActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var content: LinearLayout
     private var currentTab = "HOME"
+    private var exoPlayer: ExoPlayer? = null
+    private var currentStreamUrl: String? = null
+    private var nowPlayingLabel = "No stream playing"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
