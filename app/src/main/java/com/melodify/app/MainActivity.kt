@@ -249,6 +249,26 @@ class MainActivity : Activity() {
         }
         content.addView(moodScroll, margin(0, 0, 0, 24))
 
+        val homeRecent = collectionTracks("recent").take(3)
+        if (homeRecent.isNotEmpty()) {
+            val recentHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            recentHeader.addView(text("Continue listening", 20f, Color.WHITE, true),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            recentHeader.addView(text("YOUR RECENTS", 10f, accent, true))
+            content.addView(recentHeader, margin(0, 0, 0, 12))
+            homeRecent.forEach { track ->
+                content.addView(trackResultRow(track.title, track.artist, "Recently played", track.source, "", track.artworkUrl) {
+                    queueTracks.clear()
+                    queueTracks.addAll(homeRecent)
+                    playQueuedTrack(track)
+                }, margin(0, 0, 0, 8))
+            }
+            content.addView(View(this), LinearLayout.LayoutParams(1, dp(16)))
+        }
+
         val madeHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         madeHeader.addView(text("Made for you", 20f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
         madeHeader.addView(text("SEE ALL  →", 10f, accent, true).apply { setOnClickListener { render("SEARCH") } })
