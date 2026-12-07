@@ -12,6 +12,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.IBinder
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -38,6 +39,15 @@ class PlaybackNotificationService : Service() {
     private var playerListener: Player.Listener? = null
     private var mediaSession: MediaSession? = null
     private val timerHandler = Handler(Looper.getMainLooper())
+    private val mediaProgressRunnable = object : Runnable {
+        override fun run() {
+            val player = sharedPlayer
+            if (player?.isPlaying == true) {
+                updateMediaSession()
+                timerHandler.postDelayed(this, 1000L)
+            }
+        }
+    }
     private val sleepTimerRunnable = Runnable {
         sleepTimerEndAtMillis = 0L
         sharedPlayer?.pause()
@@ -49,8 +59,8 @@ class PlaybackNotificationService : Service() {
         mediaSession = MediaSession(this, "MelodifyPlayback").apply {
             setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { sharedPlayer?.play(); refreshNotification() }
-                override fun onPause() { sharedPlayer?.pause(); refreshNotification() }
+                override fun onPlay() { sharedPlayer?.play(); refreshNotification(); scheduleMediaProgress() }
+                override fun onPause() { sharedPlayer?.pause(); timerHandler.removeCallbacks(mediaProgressRunnable); refreshNotification() }
                 override fun onSkipToNext() {
                     sharedPlayer?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
                     refreshNotification()
@@ -81,6 +91,8 @@ class PlaybackNotificationService : Service() {
         when (intent?.action) {
             ACTION_PLAY_PAUSE -> {
                 sharedPlayer?.let { if (it.isPlaying) it.pause() else it.play() }
+                if (sharedPlayer?.isPlaying == true) scheduleMediaProgress()
+                else timerHandler.removeCallbacks(mediaProgressRunnable)
                 refreshNotification()
             }
             ACTION_NEXT -> {
@@ -114,6 +126,7 @@ class PlaybackNotificationService : Service() {
             ACTION_START, ACTION_UPDATE, null -> {
                 attachPlayerListener()
                 startForeground(NOTIFICATION_ID, buildNotification())
+                if (sharedPlayer?.isPlaying == true) scheduleMediaProgress()
             }
         }
         return START_STICKY
@@ -123,7 +136,10 @@ class PlaybackNotificationService : Service() {
         val player = sharedPlayer ?: return
         if (playerListener != null) return
         playerListener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) = refreshNotification()
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) scheduleMediaProgress() else timerHandler.removeCallbacks(mediaProgressRunnable)
+                refreshNotification()
+            }
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
                 val index = mediaItem?.mediaId?.toIntOrNull()
                 if (index != null) {
@@ -180,6 +196,7 @@ class PlaybackNotificationService : Service() {
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, trackTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, "Melodify")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, player?.duration?.takeIf { it > 0L } ?: 0L)
                 .build()
         )
         val state = when {
@@ -195,10 +212,15 @@ class PlaybackNotificationService : Service() {
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(actions)
-                .setState(state, player?.currentPosition ?: 0L, if (player?.isPlaying == true) 1f else 0f)
+                .setState(state, player?.currentPosition ?: 0L, if (player?.isPlaying == true) (player.playbackParameters.speed) else 0f, SystemClock.elapsedRealtime())
                 .build()
         )
         if (!session.isActive) session.isActive = true
+    }
+
+    private fun scheduleMediaProgress() {
+        timerHandler.removeCallbacks(mediaProgressRunnable)
+        if (sharedPlayer?.isPlaying == true) timerHandler.postDelayed(mediaProgressRunnable, 1000L)
     }
 
     private fun actionPendingIntent(action: String, requestCode: Int): PendingIntent {
@@ -213,6 +235,7 @@ class PlaybackNotificationService : Service() {
 
     override fun onDestroy() {
         timerHandler.removeCallbacks(sleepTimerRunnable)
+        timerHandler.removeCallbacks(mediaProgressRunnable)
         sleepTimerEndAtMillis = 0L
         sharedPlayer?.let { player -> playerListener?.let { player.removeListener(it) } }
         playerListener = null
