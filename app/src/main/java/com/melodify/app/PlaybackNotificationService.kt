@@ -35,6 +35,7 @@ class PlaybackNotificationService : Service() {
         @Volatile var sleepTimerEndAtMillis: Long = 0L
         @Volatile var sharedPlayer: ExoPlayer? = null
         @Volatile var trackTitle: String = "Melodify"
+        @Volatile var trackArtist: String = "Unknown artist"
         @Volatile var trackArtworkUrl: String? = null
         private const val CHANNEL_ID = "melodify_playback"
         private const val NOTIFICATION_ID = 4107
@@ -241,8 +242,8 @@ class PlaybackNotificationService : Service() {
         val player = sharedPlayer
         session.setMetadata(
             MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, trackTitle)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Melodify")
+                .putString(MediaMetadata.METADATA_KEY_TITLE, trackTitle.substringBefore(" — ").ifBlank { trackTitle })
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, trackArtist)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, player?.duration?.takeIf { it > 0L } ?: 0L)
                 .apply { notificationArtwork?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
                 .build()
