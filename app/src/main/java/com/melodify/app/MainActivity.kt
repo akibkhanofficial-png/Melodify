@@ -34,6 +34,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -529,6 +530,14 @@ class MainActivity : Activity() {
         controls.addView(repeat, LinearLayout.LayoutParams(0, dp(46), 1f))
         content.addView(controls, margin(0, 8, 0, 16))
 
+        val playingTrack = currentTrackForLibrary()
+        content.addView(actionButton(if (isFavourite(playingTrack)) "♥  Remove from favourites" else "♡  Add to favourites").apply {
+            setOnClickListener {
+                val added = toggleFavourite(playingTrack)
+                Toast.makeText(this@MainActivity, if (added) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
+                render("NOW_PLAYING")
+            }
+        }, margin(0, 4, 0, 8))
         content.addView(infoPanel("Lyrics", "Lyrics are not available from the current music providers yet."), margin(0, 8, 0, 0))
         content.addView(actionButton("Back to music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 20))
         uiHandler.removeCallbacks(progressUpdater)
@@ -771,6 +780,7 @@ class MainActivity : Activity() {
                     PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
                     nowPlayingLabel = "Playing: $currentTrackTitle"
                     PlaybackNotificationService.trackTitle = currentTrackTitle
+                    saveRecentlyPlayed(track)
                     if (currentTab == "NOW_PLAYING" || currentTab == "SEARCH") render(currentTab)
                 }
             }
@@ -820,6 +830,7 @@ class MainActivity : Activity() {
         currentTrackTitle = "${track.title} — ${track.artist}"
         currentArtworkUrl = track.artworkUrl
         PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
+        saveRecentlyPlayed(track)
         nowPlayingLabel = "Buffering: $currentTrackTitle"
         player.setMediaItems(items, index, 0L)
         player.shuffleModeEnabled = shuffleEnabled
@@ -920,12 +931,92 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun collectionTracks(key: String): MutableList<Track> {
+        val stored = getSharedPreferences("melodify_library", MODE_PRIVATE).getString(key, "[]") ?: "[]"
+        return runCatching {
+            val array = JSONArray(stored)
+            MutableList(array.length()) { index ->
+                val item = array.getJSONObject(index)
+                Track(item.optString("title"), item.optString("artist"), item.optString("url"),
+                    item.optString("source", "Melodify"), item.optString("artwork").takeIf { it.isNotBlank() })
+            }.filter { it.streamUrl.isNotBlank() }.toMutableList()
+        }.getOrDefault(mutableListOf())
+    }
+
+    private fun saveCollection(key: String, tracks: List<Track>) {
+        val array = JSONArray()
+        tracks.forEach { track ->
+            array.put(JSONObject().apply {
+                put("title", track.title)
+                put("artist", track.artist)
+                put("url", track.streamUrl)
+                put("source", track.source)
+                put("artwork", track.artworkUrl ?: "")
+            })
+        }
+        getSharedPreferences("melodify_library", MODE_PRIVATE).edit().putString(key, array.toString()).apply()
+    }
+
+    private fun currentTrackForLibrary(): Track {
+        val queued = activeQueueTracks.getOrNull(currentQueueIndex)
+        if (queued != null) return queued
+        return Track(currentTrackTitle, "Online audio", currentStreamUrl ?: "", "Stream", currentArtworkUrl)
+    }
+
+    private fun isFavourite(track: Track): Boolean =
+        track.streamUrl.isNotBlank() && collectionTracks("favourites").any { it.streamUrl == track.streamUrl }
+
+    private fun toggleFavourite(track: Track): Boolean {
+        if (track.streamUrl.isBlank()) return false
+        val favourites = collectionTracks("favourites")
+        val existing = favourites.indexOfFirst { it.streamUrl == track.streamUrl }
+        val added = existing < 0
+        if (added) favourites.add(0, track) else favourites.removeAt(existing)
+        saveCollection("favourites", favourites)
+        return added
+    }
+
+    private fun saveRecentlyPlayed(track: Track) {
+        if (track.streamUrl.isBlank()) return
+        val recent = collectionTracks("recent")
+        recent.removeAll { it.streamUrl == track.streamUrl }
+        recent.add(0, track)
+        saveCollection("recent", recent.take(30))
+    }
+
     private fun renderLibrary() {
         content.addView(text("YOUR LIBRARY", 14f, accent, true))
         content.addView(text("Your music, collected.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
-        content.addView(text("Your saved tracks and playlists will live here.", 14f, muted, false), margin(0, 0, 0, 22))
-        content.addView(infoPanel("Nothing here yet", "When music saving and playlists are connected, your collection will appear here."))
-        content.addView(actionButton("Explore music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 0))
+        content.addView(text("Favourites and your recent listening, saved on this phone.", 14f, muted, false), margin(0, 0, 0, 22))
+
+        val favourites = collectionTracks("favourites")
+        content.addView(text("FAVOURITES  •  ${favourites.size}", 12f, accent, true), margin(0, 0, 0, 10))
+        if (favourites.isEmpty()) {
+            content.addView(infoPanel("No favourites yet", "Open a song in Now Playing and tap Add to favourites."), margin(0, 0, 0, 20))
+        } else {
+            favourites.forEach { track ->
+                content.addView(trackResultRow(track.title, track.artist, "Saved", track.source, "", track.artworkUrl) {
+                    queueTracks.clear()
+                    queueTracks.addAll(favourites)
+                    playQueuedTrack(track)
+                }, margin(0, 0, 0, 8))
+            }
+        }
+
+        val recent = collectionTracks("recent")
+        content.addView(text("RECENTLY PLAYED  •  ${recent.size}", 12f, accent, true), margin(0, 18, 0, 10))
+        if (recent.isEmpty()) {
+            content.addView(infoPanel("Nothing played yet", "Songs you start playing will appear here."), margin(0, 0, 0, 18))
+        } else {
+            recent.forEach { track ->
+                content.addView(trackResultRow(track.title, track.artist, "Recently played", track.source, "", track.artworkUrl) {
+                    queueTracks.clear()
+                    queueTracks.addAll(recent)
+                    playQueuedTrack(track)
+                }, margin(0, 0, 0, 8))
+            }
+        }
+        content.addView(actionButton("Explore more music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 0))
     }
 
     private fun renderSettings() {
