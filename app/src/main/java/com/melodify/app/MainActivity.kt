@@ -941,7 +941,13 @@ class MainActivity : Activity() {
         created.setPlaybackSpeed(playbackSpeed)
         created.setPauseAtEndOfMediaItems(!gaplessEnabled)
         created.addListener(object : Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) { attachAudioEffects(audioSessionId) }
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                attachAudioEffects(audioSessionId)
+                if (visualizerView != null &&
+                    checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    startAudioVisualizer(audioSessionId)
+                }
+            }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val index = exoPlayer?.currentMediaItemIndex ?: -1
                 if (index in activeQueueTracks.indices) {
