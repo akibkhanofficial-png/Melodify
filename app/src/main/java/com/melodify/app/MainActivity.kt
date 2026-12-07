@@ -1151,6 +1151,23 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 10, 0, 0))
+        val sleepEnd = PlaybackNotificationService.sleepTimerEndAtMillis
+        val sleepActive = sleepEnd > System.currentTimeMillis()
+        val sleepRemaining = if (sleepActive) ((sleepEnd - System.currentTimeMillis() + 59_999L) / 60_000L).toInt() else 0
+        content.addView(text("SLEEP TIMER", 12f, accent, true), margin(0, 22, 0, 8))
+        content.addView(infoPanel(
+            if (sleepActive) "Timer active" else "Music stops automatically",
+            if (sleepActive) "Playback will pause in about $sleepRemaining minute(s)." else "Choose 15, 30, 45 or 60 minutes."
+        ))
+        content.addView(actionButton("Set sleep timer").apply {
+            setOnClickListener { showSleepTimerOptions() }
+        }, margin(0, 10, 0, 0))
+        if (sleepActive) content.addView(actionButton("Cancel sleep timer").apply {
+            setOnClickListener {
+                startService(Intent(this@MainActivity, PlaybackNotificationService::class.java).setAction(PlaybackNotificationService.ACTION_CANCEL_SLEEP_TIMER))
+                render("SETTINGS")
+            }
+        }, margin(0, 8, 0, 0))
         content.addView(infoPanel("Audio quality", "The stream plays at the quality supplied by its music source. No extra volume reduction is applied by Melodify."), margin(0, 22, 0, 0))
         content.addView(text("BASS BOOST  •  $bassStrength / 700", 12f, accent, true), margin(0, 18, 0, 4))
         val bassControl = SeekBar(this).apply {
@@ -1188,6 +1205,23 @@ class MainActivity : Activity() {
         content.addView(eqRow)
         content.addView(infoPanel("Volume protection", "Melodify keeps the player output at its normal full level (100%). Bass and EQ are optional tone effects; they do not lower the app's volume setting."), margin(0, 16, 0, 0))
         content.addView(infoPanel("About Melodify", "Version 1.0.0 • Music, your way."), margin(0, 12, 0, 0))
+    }
+
+    private fun showSleepTimerOptions() {
+        val options = arrayOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "90 minutes", "120 minutes")
+        val minutes = intArrayOf(15, 30, 45, 60, 90, 120)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Stop playback after")
+            .setItems(options) { _, which ->
+                val intent = Intent(this, PlaybackNotificationService::class.java)
+                    .setAction(PlaybackNotificationService.ACTION_SET_SLEEP_TIMER)
+                    .putExtra(PlaybackNotificationService.EXTRA_SLEEP_TIMER_MINUTES, minutes[which])
+                startService(intent)
+                Toast.makeText(this, "Sleep timer set for ${minutes[which]} minutes", Toast.LENGTH_SHORT).show()
+                render("SETTINGS")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun applyPalette() {
