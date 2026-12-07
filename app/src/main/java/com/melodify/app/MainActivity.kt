@@ -541,6 +541,9 @@ class MainActivity : Activity() {
         content.addView(actionButton("＋  Add to playlist").apply {
             setOnClickListener { showAddToPlaylistDialog(playingTrack) }
         }, margin(0, 4, 0, 8))
+        content.addView(actionButton("☷  View Up Next  •  ${activeQueueTracks.size}").apply {
+            setOnClickListener { showUpNextQueue() }
+        }, margin(0, 4, 0, 8))
         content.addView(infoPanel("Lyrics", "Lyrics are not available from the current music providers yet."), margin(0, 8, 0, 0))
         content.addView(actionButton("Back to music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 20))
         uiHandler.removeCallbacks(progressUpdater)
@@ -773,7 +776,7 @@ class MainActivity : Activity() {
         created.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) { attachAudioEffects(audioSessionId) }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                val index = mediaItem?.mediaId?.toIntOrNull() ?: -1
+                val index = exoPlayer?.currentMediaItemIndex ?: -1
                 if (index in activeQueueTracks.indices) {
                     currentQueueIndex = index
                     val track = activeQueueTracks[index]
@@ -1205,6 +1208,89 @@ class MainActivity : Activity() {
         content.addView(eqRow)
         content.addView(infoPanel("Volume protection", "Melodify keeps the player output at its normal full level (100%). Bass and EQ are optional tone effects; they do not lower the app's volume setting."), margin(0, 16, 0, 0))
         content.addView(infoPanel("About Melodify", "Version 1.0.0 • Music, your way."), margin(0, 12, 0, 0))
+    }
+
+    private fun showUpNextQueue() {
+        val player = exoPlayer
+        if (player == null || activeQueueTracks.isEmpty()) {
+            Toast.makeText(this, "Your queue is empty. Play songs from Search first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dialogContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(list)
+        dialogContent.addView(scroll, LinearLayout.LayoutParams(-1, dp(420)))
+        lateinit var dialog: android.app.AlertDialog
+        fun refreshQueue() {
+            list.removeAllViews()
+            val currentIndex = player.currentMediaItemIndex
+            activeQueueTracks.forEachIndexed { index, track ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(8), dp(4), dp(8))
+                    background = rounded(if (index == currentIndex) panel else bg, 12)
+                }
+                val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                details.addView(text(if (index == currentIndex) "▶  ${track.title}" else track.title, 13f,
+                    if (index == currentIndex) accent else Color.WHITE, true))
+                details.addView(text(track.artist, 11f, muted, false), margin(0, 3, 0, 0))
+                row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(actionButton("↑").apply {
+                    isEnabled = index > currentIndex && index > 0
+                    setOnClickListener {
+                        if (index > currentIndex) {
+                            player.moveMediaItem(index, index - 1)
+                            val moved = activeQueueTracks.removeAt(index)
+                            activeQueueTracks.add(index - 1, moved)
+                            refreshQueue()
+                        }
+                    }
+                }, LinearLayout.LayoutParams(dp(42), dp(40)))
+                row.addView(actionButton("↓").apply {
+                    isEnabled = index > currentIndex && index < activeQueueTracks.lastIndex
+                    setOnClickListener {
+                        if (index > currentIndex && index < activeQueueTracks.lastIndex) {
+                            player.moveMediaItem(index, index + 1)
+                            val moved = activeQueueTracks.removeAt(index)
+                            activeQueueTracks.add(index + 1, moved)
+                            refreshQueue()
+                        }
+                    }
+                }, LinearLayout.LayoutParams(dp(42), dp(40)).apply { leftMargin = dp(4) })
+                row.addView(actionButton("×").apply {
+                    isEnabled = index > currentIndex
+                    setOnClickListener {
+                        if (index > currentIndex) {
+                            player.removeMediaItem(index)
+                            activeQueueTracks.removeAt(index)
+                            refreshQueue()
+                        }
+                    }
+                }, LinearLayout.LayoutParams(dp(42), dp(40)).apply { leftMargin = dp(4) })
+                row.setOnClickListener {
+                    if (index < player.mediaItemCount) {
+                        player.seekTo(index, 0L)
+                        player.play()
+                        dialog.dismiss()
+                        render("NOW_PLAYING")
+                    }
+                }
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            }
+            if (activeQueueTracks.isEmpty()) list.addView(infoPanel("Queue empty", "Search and play songs to add them to Up Next."))
+        }
+        refreshQueue()
+        dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("UP NEXT")
+            .setView(dialogContent)
+            .setPositiveButton("Done", null)
+            .create()
+        dialog.show()
     }
 
     private fun showSleepTimerOptions() {
