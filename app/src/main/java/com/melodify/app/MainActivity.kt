@@ -29,6 +29,8 @@ import android.widget.Toast
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.provider.MediaStore
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -81,6 +83,10 @@ class MainActivity : Activity() {
     private var detailName = ""
     private var detailArtist = ""
     private var lyricsRequestId = 0
+    private var dynamicThemeEnabled = false
+    private var gaplessEnabled = true
+    private var searchFilter = "All"
+    private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
     private val progressUpdater = object : Runnable {
         override fun run() {
             val player = exoPlayer
@@ -105,6 +111,9 @@ class MainActivity : Activity() {
         bassStrength = prefs.getInt("bass_strength", 0).coerceIn(0, 700)
         eqPreset = prefs.getString("eq_preset", "Flat") ?: "Flat"
         playbackSpeed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.75f, 2.0f)
+        dynamicThemeEnabled = prefs.getBoolean("dynamic_theme", false)
+        gaplessEnabled = prefs.getBoolean("gapless_playback", true)
+        customEqLevels = (prefs.getString("eq_custom_levels", "0,0,0,0,0") ?: "0,0,0,0,0").split(",").mapNotNull { it.toIntOrNull() }.take(5).let { (it + List(5 - it.size) { 0 }).toIntArray() }
 
         // Reconnect the Activity UI to playback that is still owned by the foreground service.
         PlaybackNotificationService.sharedPlayer?.let { shared ->
@@ -592,6 +601,14 @@ class MainActivity : Activity() {
         }
         content.addView(query, LinearLayout.LayoutParams(-1, dp(54)))
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(text("FILTER RESULTS", 10f, accent, true), margin(0, 16, 0, 8))
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("All", "Songs", "Artists", "Albums").forEach { filter ->
+            filterRow.addView(actionButton(if (searchFilter == filter) "✓ $filter" else filter).apply {
+                setOnClickListener { searchFilter = filter; render("SEARCH") }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        }
+        content.addView(filterRow)
         content.addView(text("QUICK EXPLORE BY LANGUAGE", 10f, accent, true), margin(0, 18, 0, 9))
         val languageChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Bollywood", "Haryanvi", "Punjabi", "Bhojpuri", "English").forEach { language ->
@@ -617,13 +634,13 @@ class MainActivity : Activity() {
         content.addView(actionButton("Search music").apply {
             setOnClickListener {
                 val term = query.text.toString().trim()
-                if (term.isBlank()) query.error = "Enter a song or artist" else searchCatalog(term, results)
+                if (term.isBlank()) query.error = "Enter a song or artist" else searchCatalog(term, results, searchFilter)
             }
         }, margin(0, 12, 0, 0))
         content.addView(results, margin(0, 18, 0, 0))
     }
 
-    private fun searchCatalog(term: String, results: LinearLayout) {
+    private fun searchCatalog(term: String, results: LinearLayout, filter: String = "All") {
         queueTracks.clear()
         results.removeAllViews()
         results.addView(text("Searching Bollywood, Punjabi, Bhojpuri and English sources...", 14f, muted, false))
@@ -645,6 +662,8 @@ class MainActivity : Activity() {
                     results.removeAllViews()
                     results.addView(text("JIOSAAVN • INDIAN & REGIONAL", 10f, accent, true), margin(0, 0, 0, 9))
                     var added = 0
+                    val seenArtists = mutableSetOf<String>()
+                    val seenAlbums = mutableSetOf<String>()
                     if (array != null) for (i in 0 until array.length()) {
                         val item = array.optJSONObject(i) ?: continue
                         val more = item.optJSONObject("more_info") ?: continue
@@ -664,11 +683,15 @@ class MainActivity : Activity() {
                         val artworkUrl = imageArray?.optJSONObject(imageArray.length() - 1)?.optString("url")
                             ?.takeIf { it.startsWith("http") }
                         val track = Track(title, artist, streamUrl, "JioSaavn", artworkUrl)
-                        queueTracks.add(track)
-                        results.addView(trackResultRow(title, artist, formatDuration(duration), "JioSaavn", album, artworkUrl) {
-                            playQueuedTrack(track)
-                        }, margin(0, 0, 0, 9))
-                        added++
+                        when (filter) {
+                            "Artists" -> if (seenArtists.add(artist.lowercase())) {
+                                results.addView(infoPanel("♫  $artist", "Artist • Tap to explore songs").apply { setOnClickListener { openDetailPage("ARTIST", artist) } }, margin(0, 0, 0, 8)); added++
+                            }
+                            "Albums" -> if (album.isNotBlank() && seenAlbums.add(album.lowercase())) {
+                                results.addView(infoPanel("▣  $album", "Album by $artist • Tap to explore").apply { setOnClickListener { openDetailPage("ALBUM", album, artist) } }, margin(0, 0, 0, 8)); added++
+                            }
+                            else -> { queueTracks.add(track); results.addView(trackResultRow(title, artist, formatDuration(duration), "JioSaavn", album, artworkUrl) { playQueuedTrack(track) }, margin(0, 0, 0, 9)); added++ }
+                        }
                     }
                     if (added == 0) results.addView(infoPanel("No JioSaavn matches", "Trying the English and independent music catalogue below."), margin(0, 0, 0, 10))
                 }
@@ -678,11 +701,11 @@ class MainActivity : Activity() {
                     results.addView(infoPanel("JioSaavn temporarily unavailable", "Checking the additional music catalogue..."))
                 }
             }
-            searchAudiusCatalog(term, results)
+            searchAudiusCatalog(term, results, filter)
         }.start()
     }
 
-    private fun searchAudiusCatalog(term: String, results: LinearLayout) {
+    private fun searchAudiusCatalog(term: String, results: LinearLayout, filter: String = "All") {
         try {
             val encoded = URLEncoder.encode(term, "UTF-8").replace("+", "%20")
             val endpoint = "https://api.audius.co/v1/tracks/search?query=$encoded&limit=20&app_name=Melodify"
@@ -709,10 +732,10 @@ class MainActivity : Activity() {
                         val artworkUrl = artwork?.optString("480x480")?.takeIf { it.startsWith("http") }
                             ?: artwork?.optString("150x150")?.takeIf { it.startsWith("http") }
                         val track = Track(title, artist, "https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify", "Audius", artworkUrl)
-                        queueTracks.add(track)
-                        results.addView(trackResultRow(title, artist, formatDuration(duration), "Audius", "", artworkUrl) {
-                            playQueuedTrack(track)
-                        }, margin(0, 0, 0, 9))
+                        if (filter == "All" || filter == "Songs") {
+                            queueTracks.add(track)
+                            results.addView(trackResultRow(title, artist, formatDuration(duration), "Audius", "", artworkUrl) { playQueuedTrack(track) }, margin(0, 0, 0, 9))
+                        }
                     }
                 }
                 if (results.childCount == 0) results.addView(infoPanel("No playable tracks found", "Try another spelling or artist name."))
@@ -771,6 +794,7 @@ class MainActivity : Activity() {
             }.getOrNull()
             if (bitmap != null) runOnUiThread {
                 if (target.tag == url) target.setImageBitmap(bitmap)
+                if (dynamicThemeEnabled) applyDynamicAccent(bitmap)
             }
         }.start()
     }
@@ -800,6 +824,7 @@ class MainActivity : Activity() {
         exoPlayer?.let { return it }
         val created = ExoPlayer.Builder(this).build()
         created.setPlaybackSpeed(playbackSpeed)
+        created.setPauseAtEndOfMediaItems(!gaplessEnabled)
         created.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) { attachAudioEffects(audioSessionId) }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -849,6 +874,7 @@ class MainActivity : Activity() {
         if (index < 0) return
         val player = getOrCreatePlayer()
         player.volume = 1.0f
+        player.setPauseAtEndOfMediaItems(!gaplessEnabled)
         if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
         activeQueueTracks.clear()
         activeQueueTracks.addAll(queueTracks)
@@ -884,6 +910,7 @@ class MainActivity : Activity() {
         try {
             val player = getOrCreatePlayer()
             player.volume = 1.0f
+            player.setPauseAtEndOfMediaItems(!gaplessEnabled)
             if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
             currentStreamUrl = url
             currentTrackTitle = title
@@ -921,8 +948,11 @@ class MainActivity : Activity() {
             val bands = eq.numberOfBands.toInt()
             val range = eq.bandLevelRange
             val levels = when (eqPreset) {
-                "Bass" -> listOf(5, 4, 2, 0, 1)
-                "Vocal" -> listOf(1, 2, 4, 4, 2)
+                "Bass" -> listOf(6, 5, 3, 1, 0)
+                "Treble" -> listOf(0, 1, 3, 5, 6)
+                "Vocal" -> listOf(0, 3, 5, 4, 1)
+                "Balanced" -> listOf(2, 2, 2, 2, 2)
+                "Custom" -> customEqLevels.toList()
                 else -> listOf(0, 0, 0, 0, 0)
             }
             for (i in 0 until bands) {
