@@ -150,6 +150,10 @@ class MainActivity : Activity() {
 
     private fun render(tab: String) {
         currentTab = tab
+        if (tab != "NOW_PLAYING") {
+            stopAudioVisualizer()
+            visualizerView = null
+        }
         page.removeAllViews()
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this)
@@ -1741,6 +1745,13 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun stopAudioVisualizer() {
+        runCatching { audioVisualizer?.enabled = false }
+        runCatching { audioVisualizer?.release() }
+        audioVisualizer = null
+        visualizerSessionId = 0
     }
 
     private fun startAudioVisualizer(sessionId: Int) {
