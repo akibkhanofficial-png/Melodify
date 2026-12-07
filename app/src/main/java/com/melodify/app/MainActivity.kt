@@ -331,15 +331,15 @@ class MainActivity : Activity() {
         private var bob = 0f
         private var blink = 1f
         private val bobAnimator = ValueAnimator.ofFloat(-5f, 5f).apply {
-            duration = 7200
+            duration = 28800
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener { bob = it.animatedValue as Float; invalidate() }
         }
         private val blinkAnimator = ValueAnimator.ofFloat(1f, 0.12f, 1f).apply {
-            duration = 1040
-            startDelay = 7200
+            duration = 4160
+            startDelay = 28800
             repeatCount = ValueAnimator.INFINITE
             addUpdateListener { blink = it.animatedValue as Float; invalidate() }
         }
