@@ -233,6 +233,7 @@ class PlaybackNotificationService : Service() {
                 .putString(MediaMetadata.METADATA_KEY_TITLE, trackTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, "Melodify")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, player?.duration?.takeIf { it > 0L } ?: 0L)
+                .apply { notificationArtwork?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
                 .build()
         )
         val state = when {
