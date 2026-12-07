@@ -478,7 +478,7 @@ class MainActivity : Activity() {
         }), LinearLayout.LayoutParams(dp(34), dp(42)))
         playPauseButton = miniControl(if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶", {
             togglePlayback()
-            playPauseButton?.text = if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶"
+            playPauseButton?.text = if (exoPlayer?.isPlaying == true) "⏸️" else "▶️"
         }, true).apply { setPadding(0, 0, 0, 0) }
         row.addView(playPauseButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply {
             leftMargin = dp(4)
@@ -626,14 +626,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val shuffle = actionButton("⤨").apply {
+        val shuffle = actionButton("🔀").apply {
             setOnClickListener {
                 shuffleEnabled = !shuffleEnabled
                 exoPlayer?.shuffleModeEnabled = shuffleEnabled
                 render("NOW_PLAYING")
             }
         }
-        controls.addView(actionButton("⏮").apply {
+        controls.addView(actionButton("⏮️").apply {
             setOnClickListener {
                 val p = exoPlayer
                 if (p != null && p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
@@ -652,7 +652,7 @@ class MainActivity : Activity() {
         }
         controls.addView(play, LinearLayout.LayoutParams(dp(64), dp(58)))
         controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        controls.addView(actionButton("⏭").apply {
+        controls.addView(actionButton("⏭️").apply {
             setOnClickListener {
                 val p = exoPlayer
                 if (p != null && p.hasNextMediaItem()) p.seekToNextMediaItem()
@@ -660,7 +660,7 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(0, dp(46), 1f))
         controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        val repeat = actionButton("↻").apply {
+        val repeat = actionButton(if (repeatMode == Player.REPEAT_MODE_ONE) "🔂" else "🔁").apply {
             contentDescription = when (repeatMode) {
                 Player.REPEAT_MODE_ONE -> "Repeat one"
                 Player.REPEAT_MODE_ALL -> "Repeat all"
