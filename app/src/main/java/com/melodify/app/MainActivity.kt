@@ -968,7 +968,9 @@ class MainActivity : Activity() {
                     currentArtworkUrl = track.artworkUrl
                     PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
                     nowPlayingLabel = "Playing: $currentTrackTitle"
-                    PlaybackNotificationService.trackTitle = currentTrackTitle
+                    PlaybackNotificationService.trackTitle = track.title
+                    PlaybackNotificationService.trackArtist = track.artist
+                    updatePlaybackNotification()
                     saveRecentlyPlayed(track)
                     if (currentTab == "NOW_PLAYING" || currentTab == "SEARCH") render(currentTab)
                 }
@@ -1020,6 +1022,8 @@ class MainActivity : Activity() {
         currentTrackTitle = "${track.title} — ${track.artist}"
         currentArtworkUrl = track.artworkUrl
         PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
+        PlaybackNotificationService.trackTitle = track.title
+        PlaybackNotificationService.trackArtist = track.artist
         saveRecentlyPlayed(track)
         nowPlayingLabel = "Buffering: $currentTrackTitle"
         player.setMediaItems(items, index, 0L)
@@ -1045,6 +1049,9 @@ class MainActivity : Activity() {
             if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
             currentStreamUrl = url
             currentTrackTitle = title
+            PlaybackNotificationService.trackTitle = title.substringBefore(" — ").ifBlank { title }
+            PlaybackNotificationService.trackArtist = title.substringAfter(" — ", "Online stream").takeIf { it != title } ?: "Online stream"
+            PlaybackNotificationService.trackArtworkUrl = null
             nowPlayingLabel = "Buffering: $title"
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
