@@ -1289,6 +1289,19 @@ class MainActivity : Activity() {
     }
 
 
+    private fun applyDynamicAccent(bitmap: Bitmap) {
+        if (!dynamicThemeEnabled || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return
+        val sample = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+        val red = (Color.red(sample) * 0.82f + 168f * 0.18f).toInt().coerceIn(0, 255)
+        val green = (Color.green(sample) * 0.82f + 117f * 0.18f).toInt().coerceIn(0, 255)
+        val blue = (Color.blue(sample) * 0.82f + 255f * 0.18f).toInt().coerceIn(0, 255)
+        accent = Color.rgb(red, green, blue)
+        if (::page.isInitialized) {
+            window.statusBarColor = bg
+            window.navigationBarColor = bg
+        }
+    }
+
     private fun showCustomEqualizer() {
         val names = arrayOf("Sub bass", "Bass", "Mid", "Presence", "Treble")
         val controls = LinearLayout(this).apply {
