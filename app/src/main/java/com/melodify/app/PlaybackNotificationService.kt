@@ -41,6 +41,7 @@ class PlaybackNotificationService : Service() {
     }
 
     private var playerListener: Player.Listener? = null
+    private var attachedPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var notificationArtwork: Bitmap? = null
     private var artworkUrlLoading: String? = null
@@ -140,7 +141,8 @@ class PlaybackNotificationService : Service() {
 
     private fun attachPlayerListener() {
         val player = sharedPlayer ?: return
-        if (playerListener != null) return
+        if (attachedPlayer === player && playerListener != null) return
+        attachedPlayer?.let { oldPlayer -> playerListener?.let { oldPlayer.removeListener(it) } }
         playerListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) scheduleMediaProgress() else timerHandler.removeCallbacks(mediaProgressRunnable)
@@ -156,6 +158,7 @@ class PlaybackNotificationService : Service() {
             override fun onPlaybackStateChanged(playbackState: Int) = refreshNotification()
         }
         player.addListener(playerListener!!)
+        attachedPlayer = player
     }
 
     private fun refreshNotification() {
@@ -274,8 +277,9 @@ class PlaybackNotificationService : Service() {
         timerHandler.removeCallbacks(sleepTimerRunnable)
         timerHandler.removeCallbacks(mediaProgressRunnable)
         sleepTimerEndAtMillis = 0L
-        sharedPlayer?.let { player -> playerListener?.let { player.removeListener(it) } }
+        attachedPlayer?.let { player -> playerListener?.let { player.removeListener(it) } }
         playerListener = null
+        attachedPlayer = null
         mediaSession?.isActive = false
         notificationArtwork = null
         artworkUrlLoading = null
