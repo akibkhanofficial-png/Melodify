@@ -68,6 +68,14 @@ class PlaybackNotificationService : Service() {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { sharedPlayer?.play(); refreshNotification(); scheduleMediaProgress() }
                 override fun onPause() { sharedPlayer?.pause(); timerHandler.removeCallbacks(mediaProgressRunnable); refreshNotification() }
+                override fun onSeekTo(pos: Long) {
+                    sharedPlayer?.let { player ->
+                        val duration = player.duration
+                        if (duration > 0L) player.seekTo(pos.coerceIn(0L, duration))
+                    }
+                    updateMediaSession()
+                    refreshNotification()
+                }
                 override fun onSkipToNext() {
                     sharedPlayer?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
                     refreshNotification()
@@ -248,7 +256,7 @@ class PlaybackNotificationService : Service() {
         }
         val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
-            PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP
+            PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_STOP
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setActions(actions)
