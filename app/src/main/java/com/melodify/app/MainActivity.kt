@@ -414,39 +414,81 @@ class MainActivity : Activity() {
     private fun miniPlayer(): View {
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(panel, 18)
+            background = rounded(panel, 20)
+            setPadding(dp(12), dp(10), dp(12), dp(8))
+            elevation = dp(8).toFloat()
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = roundedGradient()
+            currentArtworkUrl?.let { loadArtwork(it, this) }
             setOnClickListener { render("NOW_PLAYING") }
-            setPadding(dp(14), dp(10), dp(14), dp(9))
         }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        info.addView(text("NOW PLAYING", 9f, accent, true).apply { letterSpacing = 0.12f })
-        info.addView(text(currentTrackTitle, 13f, Color.WHITE, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, margin(0, 3, 0, 0))
-        top.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-        playPauseButton = Button(this).apply {
-            text = if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            background = rounded(accent, 24)
-            setPadding(0, 0, 0, 0)
-            setOnClickListener { togglePlayback() }
+        row.addView(cover, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+            rightMargin = dp(11)
+        })
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setOnClickListener { render("NOW_PLAYING") }
         }
-        top.addView(playPauseButton, LinearLayout.LayoutParams(dp(46), dp(42)))
-        shell.addView(top)
-        val miniMeta = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val miniCover = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = roundedGradient(); currentArtworkUrl?.let { loadArtwork(it, this) } }
-        miniMeta.addView(miniCover, LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(10) })
-        miniMeta.addView(text(currentTrackTitle, 11f, muted, false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
-        miniMeta.addView(MiniVisualizerView(this), LinearLayout.LayoutParams(dp(58), dp(30)))
-        shell.addView(miniMeta, margin(0, 7, 0, 0))
+        details.addView(text(currentTrackTitle.substringBefore(" — "), 13f, Color.WHITE, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        val artist = currentTrackForLibrary().artist.ifBlank {
+            currentTrackTitle.substringAfter(" — ", "Online audio")
+        }
+        details.addView(text(artist, 11f, muted, false).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, margin(0, 3, 0, 0))
+        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        fun miniControl(label: String, action: () -> Unit, primary: Boolean = false): TextView =
+            TextView(this).apply {
+                text = label
+                textSize = if (primary) 19f else 17f
+                gravity = Gravity.CENTER
+                setTextColor(if (primary) Color.WHITE else accent)
+                if (primary) background = rounded(accent, 24)
+                setOnClickListener { action() }
+            }
+        row.addView(miniControl("‹", {
+            exoPlayer?.let { player ->
+                if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
+                else Toast.makeText(this, "No previous track in queue", Toast.LENGTH_SHORT).show()
+            }
+        }), LinearLayout.LayoutParams(dp(34), dp(42)))
+        playPauseButton = miniControl(if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶", {
+            togglePlayback()
+            playPauseButton?.text = if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶"
+        }, true).apply { setPadding(0, 0, 0, 0) }
+        row.addView(playPauseButton, LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+            leftMargin = dp(4)
+            rightMargin = dp(4)
+        })
+        row.addView(miniControl("›", {
+            exoPlayer?.let { player ->
+                if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+                else Toast.makeText(this, "No next track in queue", Toast.LENGTH_SHORT).show()
+            }
+        }), LinearLayout.LayoutParams(dp(34), dp(42)))
+        shell.addView(row)
         progressSeekBar = SeekBar(this).apply {
-            max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            progress = (exoPlayer?.currentPosition ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L)
+                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            progress = (exoPlayer?.currentPosition ?: 0L)
+                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             progressTintList = android.content.res.ColorStateList.valueOf(accent)
             thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+            setPadding(0, 0, 0, 0)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) progressLabel?.text = "${formatMillis(progress.toLong())} / ${if ((exoPlayer?.duration ?: 0L) > 0L) formatMillis(exoPlayer!!.duration) else "--:--"}"
+                    if (fromUser) progressLabel?.text = formatMillis(progress.toLong())
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -454,9 +496,14 @@ class MainActivity : Activity() {
                 }
             })
         }
-        shell.addView(progressSeekBar, LinearLayout.LayoutParams(-1, dp(26)).apply { topMargin = dp(2) })
-        progressLabel = text("00:00 / --:--", 10f, muted, false)
+        shell.addView(progressSeekBar, LinearLayout.LayoutParams(-1, dp(18)).apply {
+            topMargin = dp(4)
+        })
+        progressLabel = text(formatMillis(exoPlayer?.currentPosition ?: 0L), 9f, muted, false).apply {
+            gravity = Gravity.END
+        }
         shell.addView(progressLabel)
+        shell.setOnClickListener { render("NOW_PLAYING") }
         uiHandler.removeCallbacks(progressUpdater)
         uiHandler.post(progressUpdater)
         return shell
