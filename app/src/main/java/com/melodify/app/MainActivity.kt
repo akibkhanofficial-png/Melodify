@@ -71,7 +71,7 @@ class MainActivity : Activity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private var progressSeekBar: SeekBar? = null
     private var progressLabel: TextView? = null
-    private var playPauseButton: Button? = null
+    private var playPauseButton: TextView? = null
     private var shuffleEnabled = false
     private var repeatMode = Player.REPEAT_MODE_OFF
     private var bassBoost: BassBoost? = null
