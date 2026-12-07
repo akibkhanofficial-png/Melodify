@@ -192,9 +192,13 @@ class PlaybackNotificationService : Service() {
         }
         return builder
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(trackTitle)
+            .setContentTitle(trackTitle.substringBefore(" — ").ifBlank { trackTitle })
             .setLargeIcon(notificationArtwork)
-            .setContentText(if (playing) "Playing music" else "Playback paused")
+            .setContentText(
+                listOf(trackArtist.takeIf { it.isNotBlank() && it != "Unknown artist" },
+                    if (playing) "Playing" else "Paused")
+                    .filterNotNull().joinToString(" • ")
+            )
             .setContentIntent(openApp)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setCategory(Notification.CATEGORY_TRANSPORT)
