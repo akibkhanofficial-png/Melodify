@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.content.Intent
 import android.os.Build
 import android.os.Handler
@@ -33,6 +36,7 @@ class PlaybackNotificationService : Service() {
     }
 
     private var playerListener: Player.Listener? = null
+    private var mediaSession: MediaSession? = null
     private val timerHandler = Handler(Looper.getMainLooper())
     private val sleepTimerRunnable = Runnable {
         sleepTimerEndAtMillis = 0L
@@ -42,6 +46,26 @@ class PlaybackNotificationService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        mediaSession = MediaSession(this, "MelodifyPlayback").apply {
+            setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+            setCallback(object : MediaSession.Callback() {
+                override fun onPlay() { sharedPlayer?.play(); refreshNotification() }
+                override fun onPause() { sharedPlayer?.pause(); refreshNotification() }
+                override fun onSkipToNext() {
+                    sharedPlayer?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
+                    refreshNotification()
+                }
+                override fun onSkipToPrevious() {
+                    sharedPlayer?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() }
+                    refreshNotification()
+                }
+                override fun onStop() {
+                    sharedPlayer?.pause()
+                    refreshNotification()
+                }
+            })
+            isActive = true
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL_ID, "Music playback", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Playback controls for Melodify"
@@ -113,6 +137,7 @@ class PlaybackNotificationService : Service() {
     }
 
     private fun refreshNotification() {
+        updateMediaSession()
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, buildNotification())
     }
@@ -124,6 +149,7 @@ class PlaybackNotificationService : Service() {
             this, 100, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        mediaSession?.setSessionActivity(openApp)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
@@ -143,8 +169,36 @@ class PlaybackNotificationService : Service() {
             .addAction(if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
                 if (playing) "Pause" else "Play", actionPendingIntent(ACTION_PLAY_PAUSE, 102))
             .addAction(android.R.drawable.ic_media_next, "Next", actionPendingIntent(ACTION_NEXT, 103))
-            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2))
+            .setStyle(Notification.MediaStyle().setMediaSession(mediaSession?.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
+    }
+
+    private fun updateMediaSession() {
+        val session = mediaSession ?: return
+        val player = sharedPlayer
+        session.setMetadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, trackTitle)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Melodify")
+                .build()
+        )
+        val state = when {
+            player == null -> PlaybackState.STATE_NONE
+            player.isPlaying -> PlaybackState.STATE_PLAYING
+            player.playbackState == Player.STATE_BUFFERING -> PlaybackState.STATE_BUFFERING
+            player.playbackState == Player.STATE_READY -> PlaybackState.STATE_PAUSED
+            else -> PlaybackState.STATE_STOPPED
+        }
+        val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
+            PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(actions)
+                .setState(state, player?.currentPosition ?: 0L, if (player?.isPlaying == true) 1f else 0f)
+                .build()
+        )
+        if (!session.isActive) session.isActive = true
     }
 
     private fun actionPendingIntent(action: String, requestCode: Int): PendingIntent {
@@ -162,6 +216,9 @@ class PlaybackNotificationService : Service() {
         sleepTimerEndAtMillis = 0L
         sharedPlayer?.let { player -> playerListener?.let { player.removeListener(it) } }
         playerListener = null
+        mediaSession?.isActive = false
+        mediaSession?.release()
+        mediaSession = null
         super.onDestroy()
     }
 }
