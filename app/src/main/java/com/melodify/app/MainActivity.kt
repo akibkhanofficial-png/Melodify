@@ -443,17 +443,27 @@ class MainActivity : Activity() {
     }
 
     private fun renderNowPlaying() {
-        content.addView(text("NOW PLAYING", 12f, accent, true).apply {
-            letterSpacing = 0.16f
-            setOnClickListener { render(if (currentTab == "NOW_PLAYING") "HOME" else "NOW_PLAYING") }
+        val nowHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        heading.addView(text("NOW PLAYING", 11f, accent, true).apply { letterSpacing = 0.18f })
+        heading.addView(text("Your music. Full screen.", 23f, Color.WHITE, true), margin(0, 5, 0, 0))
+        nowHeader.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        nowHeader.addView(text("♫", 25f, accent, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(panel, 16)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         })
-        content.addView(text("Your music. Full screen.", 24f, Color.WHITE, true), margin(0, 8, 0, 18))
+        content.addView(nowHeader, margin(0, 0, 0, 18))
 
         val artwork = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = roundedGradient()
-            setPadding(dp(20), dp(24), dp(20), dp(24))
+            elevation = dp(8).toFloat()
+            setPadding(dp(18), dp(18), dp(18), dp(18))
         }
         val cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -470,15 +480,21 @@ class MainActivity : Activity() {
             letterSpacing = 0.2f
             gravity = Gravity.CENTER
         }, margin(0, 10, 0, 0))
-        content.addView(artwork, LinearLayout.LayoutParams(-1, dp(300)))
+        content.addView(artwork, LinearLayout.LayoutParams(-1, dp(322)))
 
-        content.addView(text(currentTrackTitle, 21f, Color.WHITE, true).apply {
+        content.addView(text(currentTrackTitle, 22f, Color.WHITE, true).apply {
             maxLines = 2
             gravity = Gravity.CENTER
-        }, margin(0, 20, 0, 4))
-        content.addView(text(nowPlayingLabel, 12f, muted, false).apply {
+        }, margin(0, 20, 0, 5))
+        content.addView(text(currentTrackForLibrary().artist.ifBlank { "Unknown artist" }, 14f, accent, true).apply {
             gravity = Gravity.CENTER
-        }, margin(0, 0, 0, 14))
+            maxLines = 1
+        }, margin(0, 0, 0, 7))
+        content.addView(text(nowPlayingLabel, 11f, muted, false).apply {
+            gravity = Gravity.CENTER
+            background = rounded(panel, 20)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }, margin(0, 0, 0, 12))
 
         val seek = SeekBar(this).apply {
             max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
