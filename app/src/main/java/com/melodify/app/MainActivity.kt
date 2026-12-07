@@ -1074,7 +1074,7 @@ class MainActivity : Activity() {
         }
 
         val playlistNames = getPlaylistNames()
-        content.addView(text("MY PLAYLISTS  •  \${playlistNames.size}", 12f, accent, true), margin(0, 22, 0, 10))
+        content.addView(text("MY PLAYLISTS  •  ${playlistNames.size}", 12f, accent, true), margin(0, 22, 0, 10))
         if (playlistNames.isEmpty()) {
             content.addView(infoPanel("No playlists yet", "Play a song, open Now Playing and tap Add to playlist."), margin(0, 0, 0, 18))
         } else {
@@ -1087,7 +1087,7 @@ class MainActivity : Activity() {
                 }
                 val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 top.addView(text(name, 15f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
-                top.addView(text("\${tracks.size} songs", 11f, muted, false))
+                top.addView(text("${tracks.size} songs", 11f, muted, false))
                 playlistCard.addView(top)
                 playlistCard.addView(actionButton("▶  Play playlist").apply {
                     setOnClickListener {
@@ -1115,7 +1115,7 @@ class MainActivity : Activity() {
         }
 
         val recent = collectionTracks("recent")
-        content.addView(text("RECENTLY PLAYED  •  \${recent.size}", 12f, accent, true), margin(0, 18, 0, 10))
+        content.addView(text("RECENTLY PLAYED  •  ${recent.size}", 12f, accent, true), margin(0, 18, 0, 10))
         if (recent.isEmpty()) {
             content.addView(infoPanel("Nothing played yet", "Songs you start playing will appear here."), margin(0, 0, 0, 18))
         } else {
