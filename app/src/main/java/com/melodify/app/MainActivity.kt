@@ -28,6 +28,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -75,6 +76,11 @@ class MainActivity : Activity() {
     private var equalizer: Equalizer? = null
     private var bassStrength = 0
     private var eqPreset = "Flat"
+    private var playbackSpeed = 1.0f
+    private var detailKind = "ARTIST"
+    private var detailName = ""
+    private var detailArtist = ""
+    private var lyricsRequestId = 0
     private val progressUpdater = object : Runnable {
         override fun run() {
             val player = exoPlayer
@@ -98,11 +104,13 @@ class MainActivity : Activity() {
         accentIndex = prefs.getInt("accent_index", 0).coerceIn(0, accentChoices.lastIndex)
         bassStrength = prefs.getInt("bass_strength", 0).coerceIn(0, 700)
         eqPreset = prefs.getString("eq_preset", "Flat") ?: "Flat"
+        playbackSpeed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.75f, 2.0f)
 
         // Reconnect the Activity UI to playback that is still owned by the foreground service.
         PlaybackNotificationService.sharedPlayer?.let { shared ->
             if (shared.mediaItemCount > 0) {
                 exoPlayer = shared
+                shared.setPlaybackSpeed(playbackSpeed)
                 currentStreamUrl = shared.currentMediaItem?.localConfiguration?.uri?.toString()
                 currentTrackTitle = PlaybackNotificationService.trackTitle
                 currentArtworkUrl = PlaybackNotificationService.trackArtworkUrl
@@ -140,6 +148,7 @@ class MainActivity : Activity() {
             "LIBRARY" -> renderLibrary()
             "SETTINGS" -> renderSettings()
             "NOW_PLAYING" -> renderNowPlaying()
+            "DETAIL" -> renderDetailPage()
         }
 
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -395,6 +404,12 @@ class MainActivity : Activity() {
         }
         top.addView(playPauseButton, LinearLayout.LayoutParams(dp(46), dp(42)))
         shell.addView(top)
+        val miniMeta = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val miniCover = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = roundedGradient(); currentArtworkUrl?.let { loadArtwork(it, this) } }
+        miniMeta.addView(miniCover, LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(10) })
+        miniMeta.addView(text(currentTrackTitle, 11f, muted, false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+        miniMeta.addView(MiniVisualizerView(this), LinearLayout.LayoutParams(dp(58), dp(30)))
+        shell.addView(miniMeta, margin(0, 7, 0, 0))
         progressSeekBar = SeekBar(this).apply {
             max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             progress = (exoPlayer?.currentPosition ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -544,7 +559,14 @@ class MainActivity : Activity() {
         content.addView(actionButton("☷  View Up Next  •  ${activeQueueTracks.size}").apply {
             setOnClickListener { showUpNextQueue() }
         }, margin(0, 4, 0, 8))
-        content.addView(infoPanel("Lyrics", "Lyrics are not available from the current music providers yet."), margin(0, 8, 0, 0))
+        content.addView(actionButton("◷  Speed  ${playbackSpeed}x").apply {
+            setOnClickListener { showPlaybackSpeedOptions() }
+        }, margin(0, 4, 0, 8))
+        val lyricsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(panel, 16); setPadding(dp(14), dp(14), dp(14), dp(14)) }
+        lyricsBox.addView(text("LYRICS", 11f, accent, true))
+        lyricsBox.addView(text("Loading lyrics…", 13f, muted, false).apply { tag = "lyrics_placeholder" }, margin(0, 8, 0, 0))
+        content.addView(lyricsBox, margin(0, 10, 0, 0))
+        loadLyrics(currentTrackTitle.substringBefore(" — "), currentTrackTitle.substringAfter(" — ", "" ), lyricsBox)
         content.addView(actionButton("Back to music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 20))
         uiHandler.removeCallbacks(progressUpdater)
         uiHandler.post(progressUpdater)
@@ -717,8 +739,12 @@ class MainActivity : Activity() {
         row.addView(cover, LinearLayout.LayoutParams(dp(54), dp(54)).apply { rightMargin = dp(12) })
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         details.addView(text(title, 15f, Color.WHITE, true))
-        details.addView(text("$artist • $duration • $source", 11f, muted, false), margin(0, 5, 0, 0))
-        if (album.isNotBlank()) details.addView(text(album, 10f, muted, false), margin(0, 3, 0, 0))
+        details.addView(text("$artist • $duration • $source", 11f, muted, false).apply {
+            setOnClickListener { openDetailPage("ARTIST", artist) }
+        }, margin(0, 5, 0, 0))
+        if (album.isNotBlank()) details.addView(text("Album: $album", 10f, accent, false).apply {
+            setOnClickListener { openDetailPage("ALBUM", album, artist) }
+        }, margin(0, 3, 0, 0))
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         val play = Button(this).apply {
             text = "▶"
@@ -773,6 +799,7 @@ class MainActivity : Activity() {
     private fun getOrCreatePlayer(): ExoPlayer {
         exoPlayer?.let { return it }
         val created = ExoPlayer.Builder(this).build()
+        created.setPlaybackSpeed(playbackSpeed)
         created.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) { attachAudioEffects(audioSessionId) }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -1059,6 +1086,7 @@ class MainActivity : Activity() {
 
     private fun renderLibrary() {
         content.addView(text("YOUR LIBRARY", 14f, accent, true))
+        content.addView(actionButton("♫  Play music stored on this phone").apply { setOnClickListener { loadOfflineMusic() } }, margin(0, 10, 0, 16))
         content.addView(text("Your music, collected.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
         content.addView(text("Favourites and your recent listening, saved on this phone.", 14f, muted, false), margin(0, 0, 0, 22))
 
@@ -1291,6 +1319,141 @@ class MainActivity : Activity() {
             .setPositiveButton("Done", null)
             .create()
         dialog.show()
+    }
+
+    private fun showPlaybackSpeedOptions() {
+        val speeds = floatArrayOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+        val labels = speeds.map { "${it}x" }.toTypedArray()
+        val selected = speeds.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.001f }.coerceAtLeast(0)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Playback speed")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                playbackSpeed = speeds[which]
+                exoPlayer?.setPlaybackSpeed(playbackSpeed)
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putFloat("playback_speed", playbackSpeed).apply()
+                dialog.dismiss()
+                render("NOW_PLAYING")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openDetailPage(kind: String, name: String, artist: String = "") {
+        detailKind = kind
+        detailName = name
+        detailArtist = artist
+        render("DETAIL")
+    }
+
+    private fun renderDetailPage() {
+        content.addView(text(if (detailKind == "ARTIST") "ARTIST" else "ALBUM", 12f, accent, true))
+        content.addView(text(detailName, 26f, Color.WHITE, true), margin(0, 8, 0, 4))
+        if (detailArtist.isNotBlank()) content.addView(text("by $detailArtist", 13f, muted, false), margin(0, 0, 0, 12))
+        content.addView(infoPanel("Explore ${detailKind.lowercase()}", "Finding playable tracks related to this ${detailKind.lowercase()}. Search results depend on the music catalogue."), margin(0, 8, 0, 12))
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(results)
+        val query = if (detailKind == "ALBUM") "$detailName $detailArtist" else detailName
+        searchCatalog(query, results)
+    }
+
+    private fun loadOfflineMusic() {
+        val permission = if (android.os.Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else "android.permission.READ_EXTERNAL_STORAGE"
+        if (checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(permission), 4110)
+            Toast.makeText(this, "Allow music access, then tap the button again.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val tracks = mutableListOf<Track>()
+        val collection = if (android.os.Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL) else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM_ID)
+        val sort = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+        runCatching {
+            contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC}!=0", null, sort)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val uri = android.content.ContentUris.withAppendedId(collection, id).toString()
+                    val title = cursor.getString(titleCol) ?: "Unknown track"
+                    val artist = cursor.getString(artistCol) ?: "Unknown artist"
+                    val albumId = cursor.getLong(albumCol)
+                    val art = android.content.ContentUris.withAppendedId(android.net.Uri.parse("content://media/external/audio/albumart"), albumId).toString()
+                    tracks.add(Track(title, artist, uri, "On this device", art))
+                }
+            }
+        }.onFailure { Toast.makeText(this, "Could not read local music: ${it.message}", Toast.LENGTH_LONG).show() }
+        if (tracks.isEmpty()) {
+            Toast.makeText(this, "No local music found on this phone.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        queueTracks.clear()
+        queueTracks.addAll(tracks)
+        playQueuedTrack(tracks.first())
+        Toast.makeText(this, "Loaded ${tracks.size} local songs", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun loadLyrics(title: String, artist: String, target: LinearLayout) {
+        val request = ++lyricsRequestId
+        Thread {
+            val lyrics = runCatching {
+                val encodedTitle = URLEncoder.encode(title, "UTF-8")
+                val encodedArtist = URLEncoder.encode(artist, "UTF-8")
+                val endpoint = "https://lrclib.net/api/get?track_name=$encodedTitle&artist_name=$encodedArtist"
+                val connection = URL(endpoint).openConnection() as HttpURLConnection
+                connection.connectTimeout = 9000
+                connection.readTimeout = 9000
+                connection.setRequestProperty("User-Agent", "Melodify Android Music Player")
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val json = JSONObject(response)
+                json.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
+                    ?: json.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+            }.getOrNull()
+            runOnUiThread {
+                if (request != lyricsRequestId || !target.isAttachedToWindow) return@runOnUiThread
+                target.removeViews(1, (target.childCount - 1).coerceAtLeast(0))
+                if (lyrics.isNullOrBlank()) {
+                    target.addView(text("Lyrics not found for this track.", 13f, muted, false), margin(0, 8, 0, 0))
+                } else {
+                    val lines = lyrics.lines().map { it.replace(Regex("^\\[[0-9:.]+]"), "").trim() }.filter { it.isNotBlank() }
+                    val lyricsText = TextView(this).apply {
+                        text = lines.joinToString("\n")
+                        textSize = 14f
+                        setTextColor(if (lightTheme) Color.DKGRAY else Color.WHITE)
+                        setLineSpacing(dp(5).toFloat(), 1f)
+                    }
+                    target.addView(lyricsText, margin(0, 8, 0, 0))
+                }
+            }
+        }.start()
+    }
+
+    private inner class MiniVisualizerView(context: android.content.Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var phase = 0f
+        private val animator = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
+            duration = 1100L
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+        }
+        override fun onAttachedToWindow() { super.onAttachedToWindow(); animator.start() }
+        override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val count = 9
+            val gap = width / (count * 2f)
+            val barWidth = gap
+            for (i in 0 until count) {
+                val wave = (kotlin.math.sin(phase + i * 0.72f) + 1f) / 2f
+                val h = dp(5) + wave * dp(22)
+                val left = i * gap * 2f + gap / 2f
+                paint.color = accent
+                paint.style = Paint.Style.FILL
+                canvas.drawRoundRect(left, height - h, left + barWidth, height.toFloat(), barWidth / 2f, barWidth / 2f, paint)
+            }
+        }
     }
 
     private fun showSleepTimerOptions() {
