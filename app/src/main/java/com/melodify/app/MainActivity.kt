@@ -538,6 +538,9 @@ class MainActivity : Activity() {
                 render("NOW_PLAYING")
             }
         }, margin(0, 4, 0, 8))
+        content.addView(actionButton("＋  Add to playlist").apply {
+            setOnClickListener { showAddToPlaylistDialog(playingTrack) }
+        }, margin(0, 4, 0, 8))
         content.addView(infoPanel("Lyrics", "Lyrics are not available from the current music providers yet."), margin(0, 8, 0, 0))
         content.addView(actionButton("Back to music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 20))
         uiHandler.removeCallbacks(progressUpdater)
@@ -984,6 +987,73 @@ class MainActivity : Activity() {
         saveCollection("recent", recent.take(30))
     }
 
+    private fun playlistStorageKey(name: String) = "playlist_" + name.trim().lowercase(java.util.Locale.ROOT)
+
+    private fun getPlaylistNames(): List<String> =
+        getSharedPreferences("melodify_library", MODE_PRIVATE)
+            .getStringSet("playlist_names", emptySet())?.toList()?.sortedBy { it.lowercase(java.util.Locale.ROOT) } ?: emptyList()
+
+    private fun savePlaylistNames(names: Collection<String>) {
+        getSharedPreferences("melodify_library", MODE_PRIVATE).edit()
+            .putStringSet("playlist_names", names.toSet()).apply()
+    }
+
+    private fun deletePlaylist(name: String) {
+        val prefs = getSharedPreferences("melodify_library", MODE_PRIVATE)
+        val names = getPlaylistNames().filterNot { it.equals(name, ignoreCase = true) }
+        prefs.edit().remove(playlistStorageKey(name)).apply()
+        savePlaylistNames(names)
+    }
+
+    private fun showAddToPlaylistDialog(track: Track) {
+        if (track.streamUrl.isBlank()) {
+            Toast.makeText(this, "Play a song first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = getPlaylistNames()
+        val choices = names + "＋  Create new playlist"
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Add to playlist")
+            .setItems(choices.toTypedArray()) { _, which ->
+                if (which == names.size) createPlaylistForTrack(track)
+                else {
+                    val name = names[which]
+                    val tracks = collectionTracks(playlistStorageKey(name))
+                    if (tracks.none { it.streamUrl == track.streamUrl }) tracks.add(track)
+                    saveCollection(playlistStorageKey(name), tracks)
+                    Toast.makeText(this, "Added to $name", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun createPlaylistForTrack(track: Track) {
+        val field = EditText(this).apply {
+            hint = "Playlist name"
+            setSingleLine(true)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Create playlist")
+            .setView(field)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create") { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.isBlank()) {
+                    Toast.makeText(this, "Enter a playlist name", Toast.LENGTH_SHORT).show()
+                } else if (getPlaylistNames().any { it.equals(name, ignoreCase = true) }) {
+                    Toast.makeText(this, "Playlist already exists", Toast.LENGTH_SHORT).show()
+                } else {
+                    saveCollection(playlistStorageKey(name), listOf(track))
+                    savePlaylistNames(getPlaylistNames() + name)
+                    Toast.makeText(this, "Playlist created", Toast.LENGTH_SHORT).show()
+                    if (currentTab == "LIBRARY") render("LIBRARY")
+                }
+            }
+            .show()
+    }
+
     private fun renderLibrary() {
         content.addView(text("YOUR LIBRARY", 14f, accent, true))
         content.addView(text("Your music, collected.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
@@ -1003,8 +1073,49 @@ class MainActivity : Activity() {
             }
         }
 
+        val playlistNames = getPlaylistNames()
+        content.addView(text("MY PLAYLISTS  •  \${playlistNames.size}", 12f, accent, true), margin(0, 22, 0, 10))
+        if (playlistNames.isEmpty()) {
+            content.addView(infoPanel("No playlists yet", "Play a song, open Now Playing and tap Add to playlist."), margin(0, 0, 0, 18))
+        } else {
+            playlistNames.forEach { name ->
+                val tracks = collectionTracks(playlistStorageKey(name))
+                val playlistCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = rounded(panel, 14)
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                }
+                val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                top.addView(text(name, 15f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(text("\${tracks.size} songs", 11f, muted, false))
+                playlistCard.addView(top)
+                playlistCard.addView(actionButton("▶  Play playlist").apply {
+                    setOnClickListener {
+                        if (tracks.isNotEmpty()) {
+                            queueTracks.clear()
+                            queueTracks.addAll(tracks)
+                            playQueuedTrack(tracks.first())
+                        } else Toast.makeText(this@MainActivity, "This playlist is empty", Toast.LENGTH_SHORT).show()
+                    }
+                }, margin(0, 8, 0, 0))
+                playlistCard.addView(actionButton("Delete playlist").apply {
+                    setOnClickListener {
+                        android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Delete $name?")
+                            .setMessage("This removes the playlist from this phone.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete") { _, _ ->
+                                deletePlaylist(name)
+                                render("LIBRARY")
+                            }.show()
+                    }
+                }, margin(0, 6, 0, 0))
+                content.addView(playlistCard, margin(0, 0, 0, 8))
+            }
+        }
+
         val recent = collectionTracks("recent")
-        content.addView(text("RECENTLY PLAYED  •  ${recent.size}", 12f, accent, true), margin(0, 18, 0, 10))
+        content.addView(text("RECENTLY PLAYED  •  \${recent.size}", 12f, accent, true), margin(0, 18, 0, 10))
         if (recent.isEmpty()) {
             content.addView(infoPanel("Nothing played yet", "Songs you start playing will appear here."), margin(0, 0, 0, 18))
         } else {
