@@ -1103,9 +1103,11 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         uiHandler.removeCallbacks(progressUpdater)
         // Playback is owned by the foreground service and survives Activity destruction.
-        runCatching { bassBoost?.release(); equalizer?.release() }
+        runCatching { bassBoost?.release(); equalizer?.release(); audioVisualizer?.release() }
         bassBoost = null
         equalizer = null
+        audioVisualizer = null
+        visualizerSessionId = 0
         super.onDestroy()
     }
 
@@ -1767,13 +1769,6 @@ class MainActivity : Activity() {
             startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
             Toast.makeText(this, "Live playback visualizer enabled", Toast.LENGTH_SHORT).show()
         }
-    }
-
-    override fun onDestroy() {
-        audioVisualizer?.release()
-        audioVisualizer = null
-        visualizerSessionId = 0
-        super.onDestroy()
     }
 
     private inner class MiniVisualizerView(context: android.content.Context) : View(context) {
