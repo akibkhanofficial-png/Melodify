@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -13,6 +15,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import java.net.HttpURLConnection
+import java.net.URL
 import android.os.IBinder
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -38,6 +42,8 @@ class PlaybackNotificationService : Service() {
 
     private var playerListener: Player.Listener? = null
     private var mediaSession: MediaSession? = null
+    private var notificationArtwork: Bitmap? = null
+    private var artworkUrlLoading: String? = null
     private val timerHandler = Handler(Looper.getMainLooper())
     private val mediaProgressRunnable = object : Runnable {
         override fun run() {
@@ -166,6 +172,7 @@ class PlaybackNotificationService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         mediaSession?.setSessionActivity(openApp)
+        loadNotificationArtworkIfNeeded()
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
@@ -174,6 +181,7 @@ class PlaybackNotificationService : Service() {
         return builder
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(trackTitle)
+            .setLargeIcon(notificationArtwork)
             .setContentText(if (playing) "Playing music" else "Playback paused")
             .setContentIntent(openApp)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -187,6 +195,34 @@ class PlaybackNotificationService : Service() {
             .addAction(android.R.drawable.ic_media_next, "Next", actionPendingIntent(ACTION_NEXT, 103))
             .setStyle(Notification.MediaStyle().setMediaSession(mediaSession?.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
+    }
+
+    private fun loadNotificationArtworkIfNeeded() {
+        val imageUrl = trackArtworkUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        if (imageUrl == artworkUrlLoading) return
+        artworkUrlLoading = imageUrl
+        notificationArtwork = null
+        if (imageUrl == null) return
+        Thread {
+            val bitmap = runCatching {
+                val connection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    instanceFollowRedirects = true
+                }
+                try {
+                    connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
+            timerHandler.post {
+                if (trackArtworkUrl == imageUrl && artworkUrlLoading == imageUrl && bitmap != null) {
+                    notificationArtwork = bitmap
+                    refreshNotification()
+                }
+            }
+        }.start()
     }
 
     private fun updateMediaSession() {
@@ -240,6 +276,8 @@ class PlaybackNotificationService : Service() {
         sharedPlayer?.let { player -> playerListener?.let { player.removeListener(it) } }
         playerListener = null
         mediaSession?.isActive = false
+        notificationArtwork = null
+        artworkUrlLoading = null
         mediaSession?.release()
         mediaSession = null
         super.onDestroy()
