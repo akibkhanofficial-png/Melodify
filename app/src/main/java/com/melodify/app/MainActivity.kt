@@ -1745,14 +1745,29 @@ class MainActivity : Activity() {
             audioVisualizer = Visualizer(sessionId).apply {
                 captureSize = Visualizer.getCaptureSizeRange()[1]
                 setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
-                    override fun onWaveFormDataCapture(visualizer: Visualizer, waveform: ByteArray, samplingRate: Int) {
-                        var total = 0.0
-                        waveform.forEach { total += kotlin.math.abs(it.toInt() - 128) }
-                        val level = (total / waveform.size / 128.0).toFloat().coerceIn(0f, 1f)
-                        runOnUiThread { visualizerView?.setLevel(level) }
+                    override fun onWaveFormDataCapture(visualizer: Visualizer, waveform: ByteArray, samplingRate: Int) {}
+
+                    override fun onFftDataCapture(visualizer: Visualizer, fft: ByteArray, samplingRate: Int) {
+                        val bandCount = 19
+                        val bins = fft.size / 2
+                        val levels = FloatArray(bandCount)
+                        for (band in 0 until bandCount) {
+                            val start = (1.0 * Math.pow((bins - 1).toDouble(), band.toDouble() / bandCount)).toInt().coerceIn(1, bins - 1)
+                            val end = (1.0 * Math.pow((bins - 1).toDouble(), (band + 1).toDouble() / bandCount)).toInt().coerceIn(start + 1, bins)
+                            var energy = 0.0
+                            var samples = 0
+                            for (bin in start until end) {
+                                val real = fft[bin * 2].toInt()
+                                val imaginary = fft[bin * 2 + 1].toInt()
+                                energy += kotlin.math.sqrt((real * real + imaginary * imaginary).toDouble())
+                                samples++
+                            }
+                            val magnitude = if (samples > 0) energy / samples else 0.0
+                            levels[band] = (kotlin.math.sqrt(magnitude / 128.0) * 1.8).toFloat().coerceIn(0f, 1f)
+                        }
+                        runOnUiThread { visualizerView?.setSpectrum(levels) }
                     }
-                    override fun onFftDataCapture(visualizer: Visualizer, fft: ByteArray, samplingRate: Int) {}
-                }, Visualizer.getMaxCaptureRate() / 2, true, false)
+                }, 0, false, true)
                 enabled = true
             }
             visualizerSessionId = sessionId
@@ -1773,18 +1788,22 @@ class MainActivity : Activity() {
 
     private inner class MiniVisualizerView(context: android.content.Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var level = 0f
-        fun setLevel(value: Float) { level = value.coerceIn(0f, 1f); invalidate() }
+        private val levels = FloatArray(19)
+        fun setSpectrum(values: FloatArray) {
+            for (i in levels.indices) {
+                val target = values.getOrElse(i) { 0f }.coerceIn(0f, 1f)
+                levels[i] = if (target > levels[i]) levels[i] * 0.28f + target * 0.72f
+                    else levels[i] * 0.78f + target * 0.22f
+            }
+            invalidate()
+        }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val count = 19
+            val count = levels.size
             val gap = width / (count * 1.7f)
             val barWidth = gap * 0.62f
             for (i in 0 until count) {
-                val center = (count - 1) / 2f
-                val falloff = 1f - kotlin.math.abs(i - center) / (center + 1f)
-                val variation = ((i * 37) % 11) / 18f
-                val h = dp(3) + dp(38) * level * (0.25f + falloff * 0.65f + variation)
+                val h = dp(3) + dp(38) * levels[i]
                 val left = i * gap + (gap - barWidth) / 2f
                 paint.color = accent
                 paint.style = Paint.Style.FILL
