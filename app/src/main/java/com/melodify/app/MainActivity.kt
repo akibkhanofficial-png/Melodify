@@ -28,6 +28,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.Visualizer
 import android.provider.MediaStore
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
@@ -76,6 +77,9 @@ class MainActivity : Activity() {
     private var repeatMode = Player.REPEAT_MODE_OFF
     private var bassBoost: BassBoost? = null
     private var equalizer: Equalizer? = null
+    private var audioVisualizer: Visualizer? = null
+    private var visualizerView: MiniVisualizerView? = null
+    private var visualizerSessionId = 0
     private var bassStrength = 0
     private var eqPreset = "Flat"
     private var playbackSpeed = 1.0f
@@ -562,6 +566,34 @@ class MainActivity : Activity() {
             background = rounded(panel, 20)
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }, margin(0, 0, 0, 12))
+
+        content.addView(text("LIVE AUDIO VISUALIZER", 10f, accent, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.14f
+        }, margin(0, 0, 0, 4))
+        visualizerView = MiniVisualizerView(this)
+        content.addView(visualizerView, LinearLayout.LayoutParams(-1, dp(46)))
+        val visualizerPermission = Button(this).apply {
+            text = if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                "Live visualizer enabled" else "Enable live visualizer"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(panel, 14)
+            setOnClickListener {
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
+                    text = "Live visualizer enabled"
+                } else {
+                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4112)
+                }
+            }
+        }
+        content.addView(visualizerPermission, margin(0, 2, 0, 12))
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
+            visualizerPermission.text = "Live visualizer enabled"
+        }
 
         val seek = SeekBar(this).apply {
             max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -1703,28 +1735,65 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun startAudioVisualizer(sessionId: Int) {
+        if (sessionId <= 0 || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        if (visualizerSessionId == sessionId && audioVisualizer != null) return
+        runCatching {
+            audioVisualizer?.release()
+            audioVisualizer = Visualizer(sessionId).apply {
+                captureSize = Visualizer.getCaptureSizeRange()[1]
+                setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                    override fun onWaveFormDataCapture(visualizer: Visualizer, waveform: ByteArray, samplingRate: Int) {
+                        var total = 0.0
+                        waveform.forEach { total += kotlin.math.abs(it.toInt() - 128) }
+                        val level = (total / waveform.size / 128.0).toFloat().coerceIn(0f, 1f)
+                        runOnUiThread { visualizerView?.setLevel(level) }
+                    }
+                    override fun onFftDataCapture(visualizer: Visualizer, fft: ByteArray, samplingRate: Int) {}
+                }, Visualizer.getMaxCaptureRate() / 2, true, false)
+                enabled = true
+            }
+            visualizerSessionId = sessionId
+        }.onFailure {
+            audioVisualizer?.release()
+            audioVisualizer = null
+            visualizerSessionId = 0
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4112 && grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
+            Toast.makeText(this, "Live playback visualizer enabled", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onDestroy() {
+        audioVisualizer?.release()
+        audioVisualizer = null
+        visualizerSessionId = 0
+        super.onDestroy()
+    }
+
     private inner class MiniVisualizerView(context: android.content.Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var phase = 0f
-        private val animator = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
-            duration = 1100L
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { phase = it.animatedValue as Float; invalidate() }
-        }
-        override fun onAttachedToWindow() { super.onAttachedToWindow(); animator.start() }
-        override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
+        private var level = 0f
+        fun setLevel(value: Float) { level = value.coerceIn(0f, 1f); invalidate() }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val count = 9
-            val gap = width / (count * 2f)
-            val barWidth = gap
+            val count = 19
+            val gap = width / (count * 1.7f)
+            val barWidth = gap * 0.62f
             for (i in 0 until count) {
-                val wave = (kotlin.math.sin(phase + i * 0.72f) + 1f) / 2f
-                val h = dp(5) + wave * dp(22)
-                val left = i * gap * 2f + gap / 2f
+                val center = (count - 1) / 2f
+                val falloff = 1f - kotlin.math.abs(i - center) / (center + 1f)
+                val variation = ((i * 37) % 11) / 18f
+                val h = dp(3) + dp(38) * level * (0.25f + falloff * 0.65f + variation)
+                val left = i * gap + (gap - barWidth) / 2f
                 paint.color = accent
                 paint.style = Paint.Style.FILL
-                canvas.drawRoundRect(left, height - h, left + barWidth, height.toFloat(), barWidth / 2f, barWidth / 2f, paint)
+                canvas.drawRoundRect(left, (height - h) / 2f, left + barWidth, (height + h) / 2f, barWidth / 2f, barWidth / 2f, paint)
             }
         }
     }
