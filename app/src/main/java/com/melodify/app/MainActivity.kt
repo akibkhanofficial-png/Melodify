@@ -70,8 +70,10 @@ class MainActivity : Activity() {
     private var nowPlayingLabel = "No stream playing"
     private var currentTrackTitle = "Online audio"
     private val uiHandler = Handler(Looper.getMainLooper())
-    private var progressSeekBar: SeekBar? = null
-    private var progressLabel: TextView? = null
+    private var miniProgressSeekBar: SeekBar? = null
+    private var miniProgressLabel: TextView? = null
+    private var nowPlayingProgressSeekBar: SeekBar? = null
+    private var nowPlayingProgressLabel: TextView? = null
     private var playPauseButton: TextView? = null
     private var shuffleEnabled = false
     private var repeatMode = Player.REPEAT_MODE_OFF
@@ -96,11 +98,14 @@ class MainActivity : Activity() {
             val player = exoPlayer
             if (player != null && currentStreamUrl != null) {
                 val duration = player.duration.takeIf { it > 0L } ?: 0L
-                progressSeekBar?.let { bar ->
-                    bar.max = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1)
-                    if (!bar.isPressed) bar.progress = player.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val safeDuration = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1)
+                val safePosition = player.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                listOf(miniProgressSeekBar, nowPlayingProgressSeekBar).forEach { bar ->
+                    bar?.let { it.max = safeDuration; if (!it.isPressed) it.progress = safePosition.coerceAtMost(safeDuration) }
                 }
-                progressLabel?.text = "${formatMillis(player.currentPosition)} / ${if (duration > 0) formatMillis(duration) else "--:--"}"
+                val timeText = "${formatMillis(player.currentPosition)} / ${if (duration > 0) formatMillis(duration) else "--:--"}"
+                miniProgressLabel?.text = timeText
+                nowPlayingProgressLabel?.text = timeText
                 playPauseButton?.text = if (player.isPlaying) "Ⅱ" else "▶"
                 uiHandler.postDelayed(this, 500)
             }
@@ -486,7 +491,7 @@ class MainActivity : Activity() {
             }
         }), LinearLayout.LayoutParams(dp(34), dp(42)))
         shell.addView(row)
-        progressSeekBar = SeekBar(this).apply {
+        miniProgressSeekBar = SeekBar(this).apply {
             max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L)
                 .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             progress = (exoPlayer?.currentPosition ?: 0L)
@@ -496,7 +501,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, 0)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) progressLabel?.text = formatMillis(progress.toLong())
+                    if (fromUser) miniProgressLabel?.text = formatMillis(progress.toLong())
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -504,13 +509,13 @@ class MainActivity : Activity() {
                 }
             })
         }
-        shell.addView(progressSeekBar, LinearLayout.LayoutParams(-1, dp(18)).apply {
+        shell.addView(miniProgressSeekBar, LinearLayout.LayoutParams(-1, dp(18)).apply {
             topMargin = dp(4)
         })
-        progressLabel = text(formatMillis(exoPlayer?.currentPosition ?: 0L), 9f, muted, false).apply {
+        miniProgressLabel = text(formatMillis(exoPlayer?.currentPosition ?: 0L), 9f, muted, false).apply {
             gravity = Gravity.END
         }
-        shell.addView(progressLabel)
+        shell.addView(miniProgressLabel)
         shell.setOnClickListener { render("NOW_PLAYING") }
         uiHandler.removeCallbacks(progressUpdater)
         uiHandler.post(progressUpdater)
@@ -606,29 +611,29 @@ class MainActivity : Activity() {
             thumbTintList = android.content.res.ColorStateList.valueOf(accent)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) progressLabel?.text = "${formatMillis(value.toLong())} / ${formatMillis(exoPlayer?.duration ?: 0L)}"
+                    if (fromUser) nowPlayingProgressLabel?.text = "${formatMillis(value.toLong())} / ${(exoPlayer?.duration ?: 0L).takeIf { it > 0L }?.let { formatMillis(it) } ?: "--:--"}"
                 }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onStopTrackingTouch(bar: SeekBar?) { bar?.let { exoPlayer?.seekTo(it.progress.toLong()) } }
             })
         }
-        progressSeekBar = seek
+        nowPlayingProgressSeekBar = seek
         content.addView(seek, margin(0, 8, 0, 0))
-        progressLabel = text("00:00 / --:--", 11f, muted, false).apply { gravity = Gravity.CENTER }
-        content.addView(progressLabel, margin(0, 0, 0, 14))
+        nowPlayingProgressLabel = text("00:00 / --:--", 11f, muted, false).apply { gravity = Gravity.CENTER }
+        content.addView(nowPlayingProgressLabel, margin(0, 0, 0, 14))
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val shuffle = actionButton(if (shuffleEnabled) "SHUFFLE ON" else "SHUFFLE").apply {
+        val shuffle = actionButton("⤨").apply {
             setOnClickListener {
                 shuffleEnabled = !shuffleEnabled
                 exoPlayer?.shuffleModeEnabled = shuffleEnabled
                 render("NOW_PLAYING")
             }
         }
-        controls.addView(actionButton("PREV").apply {
+        controls.addView(actionButton("⏮").apply {
             setOnClickListener {
                 val p = exoPlayer
                 if (p != null && p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
@@ -647,7 +652,7 @@ class MainActivity : Activity() {
         }
         controls.addView(play, LinearLayout.LayoutParams(dp(64), dp(58)))
         controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        controls.addView(actionButton("NEXT").apply {
+        controls.addView(actionButton("⏭").apply {
             setOnClickListener {
                 val p = exoPlayer
                 if (p != null && p.hasNextMediaItem()) p.seekToNextMediaItem()
@@ -655,11 +660,12 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(0, dp(46), 1f))
         controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        val repeat = actionButton(when (repeatMode) {
-            Player.REPEAT_MODE_ONE -> "REPEAT 1"
-            Player.REPEAT_MODE_ALL -> "REPEAT ALL"
-            else -> "REPEAT OFF"
-        }).apply {
+        val repeat = actionButton("↻").apply {
+            contentDescription = when (repeatMode) {
+                Player.REPEAT_MODE_ONE -> "Repeat one"
+                Player.REPEAT_MODE_ALL -> "Repeat all"
+                else -> "Repeat off"
+            }
             setOnClickListener {
                 repeatMode = when (repeatMode) {
                     Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
