@@ -1188,6 +1188,8 @@ class MainActivity : Activity() {
                 }, margin(0, 0, 0, 8))
             }
         }
+        content.addView(actionButton("Backup library to a file").apply { setOnClickListener { createBackupFile() } }, margin(0, 16, 0, 0))
+        content.addView(actionButton("Restore library from a backup").apply { setOnClickListener { chooseBackupFile() } }, margin(0, 8, 0, 0))
         content.addView(actionButton("Explore more music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 0))
     }
 
@@ -1204,6 +1206,14 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 12, 0, 0))
+        content.addView(actionButton(if (dynamicThemeEnabled) "✓ Dynamic album-colour theme" else "Dynamic album-colour theme").apply {
+            setOnClickListener {
+                dynamicThemeEnabled = !dynamicThemeEnabled
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("dynamic_theme", dynamicThemeEnabled).apply()
+                Toast.makeText(this@MainActivity, if (dynamicThemeEnabled) "Album colour theme enabled" else "Manual accent theme enabled", Toast.LENGTH_SHORT).show()
+                render("SETTINGS")
+            }
+        }, margin(0, 10, 0, 0))
         content.addView(actionButton("Change Accent Colour").apply {
             setOnClickListener {
                 accentIndex = (accentIndex + 1) % accentChoices.size
@@ -1253,7 +1263,7 @@ class MainActivity : Activity() {
         content.addView(bassControl, LinearLayout.LayoutParams(-1, dp(42)))
         content.addView(text("EQUALIZER PRESET", 12f, accent, true), margin(0, 12, 0, 8))
         val eqRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Flat", "Bass", "Vocal").forEach { preset ->
+        listOf("Flat", "Bass", "Vocal", "Treble", "Balanced").forEach { preset ->
             eqRow.addView(actionButton(if (eqPreset == preset) "✓ $preset" else preset).apply {
                 setOnClickListener {
                     eqPreset = preset
@@ -1264,8 +1274,145 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
         }
         content.addView(eqRow)
+        content.addView(actionButton("Custom 5-band equalizer").apply { setOnClickListener { showCustomEqualizer() } }, margin(0, 8, 0, 0))
+        content.addView(text(if (gaplessEnabled) "Gapless playback: ON" else "Gapless playback: OFF", 12f, accent, true), margin(0, 18, 0, 6))
+        content.addView(actionButton(if (gaplessEnabled) "Turn gapless playback off" else "Turn gapless playback on").apply {
+            setOnClickListener {
+                gaplessEnabled = !gaplessEnabled
+                exoPlayer?.setPauseAtEndOfMediaItems(!gaplessEnabled)
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("gapless_playback", gaplessEnabled).apply()
+                render("SETTINGS")
+            }
+        })
         content.addView(infoPanel("Volume protection", "Melodify keeps the player output at its normal full level (100%). Bass and EQ are optional tone effects; they do not lower the app's volume setting."), margin(0, 16, 0, 0))
         content.addView(infoPanel("About Melodify", "Version 1.0.0 • Music, your way."), margin(0, 12, 0, 0))
+    }
+
+
+    private fun showCustomEqualizer() {
+        val names = arrayOf("Sub bass", "Bass", "Mid", "Presence", "Treble")
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        }
+        names.forEachIndexed { index, name ->
+            val label = text("$name  ${customEqLevels[index]} dB", 12f, muted, true)
+            controls.addView(label, margin(0, 8, 0, 2))
+            controls.addView(SeekBar(this).apply {
+                max = 12
+                progress = (customEqLevels[index] + 6).coerceIn(0, 12)
+                progressTintList = android.content.res.ColorStateList.valueOf(accent)
+                thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            customEqLevels[index] = value - 6
+                            label.text = "$name  ${customEqLevels[index]} dB"
+                        }
+                    }
+                    override fun onStartTrackingTouch(bar: SeekBar?) {}
+                    override fun onStopTrackingTouch(bar: SeekBar?) {}
+                })
+            }, LinearLayout.LayoutParams(-1, dp(38)))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Custom equalizer")
+            .setView(controls)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Reset") { _, _ ->
+                customEqLevels = intArrayOf(0, 0, 0, 0, 0)
+                eqPreset = "Flat"
+                applyEqualizerPreset()
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putString("eq_custom_levels", "0,0,0,0,0").putString("eq_preset", eqPreset).apply()
+                render("SETTINGS")
+            }
+            .setPositiveButton("Apply") { _, _ ->
+                eqPreset = "Custom"
+                applyEqualizerPreset()
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
+                    .putString("eq_custom_levels", customEqLevels.joinToString(","))
+                    .putString("eq_preset", eqPreset).apply()
+                render("SETTINGS")
+            }.show()
+    }
+
+    private fun createBackupFile() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "Melodify-backup.json")
+        }
+        startActivityForResult(intent, 4201)
+    }
+
+    private fun chooseBackupFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+        }
+        startActivityForResult(intent, 4202)
+    }
+
+    private fun writeBackup(uri: android.net.Uri) {
+        val root = JSONObject()
+        val library = JSONObject()
+        val names = getPlaylistNames()
+        library.put("favourites", JSONArray(getSharedPreferences("melodify_library", MODE_PRIVATE).getString("favourites", "[]")))
+        library.put("recent", JSONArray(getSharedPreferences("melodify_library", MODE_PRIVATE).getString("recent", "[]")))
+        library.put("playlist_names", JSONArray(names))
+        names.forEach { name -> library.put(playlistStorageKey(name), JSONArray(getSharedPreferences("melodify_library", MODE_PRIVATE).getString(playlistStorageKey(name), "[]"))) }
+        val settings = JSONObject()
+        getSharedPreferences("melodify_settings", MODE_PRIVATE).all.forEach { (key, value) -> settings.put(key, value) }
+        root.put("format", "melodify-backup-v1")
+        root.put("library", library)
+        root.put("settings", settings)
+        contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(root.toString(2)) }
+            ?: throw IllegalStateException("Could not open backup file")
+        Toast.makeText(this, "Melodify backup saved", Toast.LENGTH_LONG).show()
+    }
+
+    private fun readBackup(uri: android.net.Uri) {
+        val raw = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            ?: throw IllegalStateException("Could not read backup file")
+        val json = JSONObject(raw)
+        require(json.optString("format") == "melodify-backup-v1") { "This is not a Melodify backup" }
+        val library = json.getJSONObject("library")
+        val libraryEditor = getSharedPreferences("melodify_library", MODE_PRIVATE).edit()
+        libraryEditor.putString("favourites", library.optJSONArray("favourites")?.toString() ?: "[]")
+        libraryEditor.putString("recent", library.optJSONArray("recent")?.toString() ?: "[]")
+        val namesArray = library.optJSONArray("playlist_names") ?: JSONArray()
+        val names = (0 until namesArray.length()).map { namesArray.optString(it) }.filter { it.isNotBlank() }
+        libraryEditor.putStringSet("playlist_names", names.toSet())
+        names.forEach { name -> libraryEditor.putString(playlistStorageKey(name), library.optJSONArray(playlistStorageKey(name))?.toString() ?: "[]") }
+        libraryEditor.apply()
+        val settings = json.optJSONObject("settings") ?: JSONObject()
+        val settingsEditor = getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().clear()
+        settings.keys().forEach { key ->
+            when (val value = settings.opt(key)) {
+                is Boolean -> settingsEditor.putBoolean(key, value)
+                is Int -> settingsEditor.putInt(key, value)
+                is Long -> settingsEditor.putLong(key, value)
+                is Float -> settingsEditor.putFloat(key, value)
+                is Double -> settingsEditor.putFloat(key, value.toFloat())
+                is String -> settingsEditor.putString(key, value)
+            }
+        }
+        settingsEditor.apply()
+        Toast.makeText(this, "Backup restored. Reopen the app to apply all settings.", Toast.LENGTH_LONG).show()
+        render("LIBRARY")
+    }
+
+    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        runCatching {
+            when (requestCode) {
+                4201 -> writeBackup(uri)
+                4202 -> readBackup(uri)
+            }
+        }.onFailure { Toast.makeText(this, "Backup error: ${it.message}", Toast.LENGTH_LONG).show() }
     }
 
     private fun showUpNextQueue() {
