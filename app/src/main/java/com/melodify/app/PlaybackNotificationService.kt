@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -19,6 +21,10 @@ class PlaybackNotificationService : Service() {
         const val ACTION_NEXT = "com.melodify.app.action.NEXT"
         const val ACTION_PREVIOUS = "com.melodify.app.action.PREVIOUS"
         const val ACTION_STOP = "com.melodify.app.action.STOP"
+        const val ACTION_SET_SLEEP_TIMER = "com.melodify.app.action.SET_SLEEP_TIMER"
+        const val ACTION_CANCEL_SLEEP_TIMER = "com.melodify.app.action.CANCEL_SLEEP_TIMER"
+        const val EXTRA_SLEEP_TIMER_MINUTES = "sleep_timer_minutes"
+        @Volatile var sleepTimerEndAtMillis: Long = 0L
         @Volatile var sharedPlayer: ExoPlayer? = null
         @Volatile var trackTitle: String = "Melodify"
         @Volatile var trackArtworkUrl: String? = null
@@ -27,6 +33,12 @@ class PlaybackNotificationService : Service() {
     }
 
     private var playerListener: Player.Listener? = null
+    private val timerHandler = Handler(Looper.getMainLooper())
+    private val sleepTimerRunnable = Runnable {
+        sleepTimerEndAtMillis = 0L
+        sharedPlayer?.pause()
+        refreshNotification()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -56,10 +68,24 @@ class PlaybackNotificationService : Service() {
                 refreshNotification()
             }
             ACTION_STOP -> {
+                timerHandler.removeCallbacks(sleepTimerRunnable)
+                sleepTimerEndAtMillis = 0L
                 sharedPlayer?.stop()
                 stopForeground(true)
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_SET_SLEEP_TIMER -> {
+                val minutes = intent.getIntExtra(EXTRA_SLEEP_TIMER_MINUTES, 0).coerceIn(1, 240)
+                timerHandler.removeCallbacks(sleepTimerRunnable)
+                sleepTimerEndAtMillis = System.currentTimeMillis() + minutes * 60_000L
+                timerHandler.postDelayed(sleepTimerRunnable, minutes * 60_000L)
+                refreshNotification()
+            }
+            ACTION_CANCEL_SLEEP_TIMER -> {
+                timerHandler.removeCallbacks(sleepTimerRunnable)
+                sleepTimerEndAtMillis = 0L
+                refreshNotification()
             }
             ACTION_START, ACTION_UPDATE, null -> {
                 attachPlayerListener()
@@ -132,6 +158,8 @@ class PlaybackNotificationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        timerHandler.removeCallbacks(sleepTimerRunnable)
+        sleepTimerEndAtMillis = 0L
         sharedPlayer?.let { player -> playerListener?.let { player.removeListener(it) } }
         playerListener = null
         super.onDestroy()
