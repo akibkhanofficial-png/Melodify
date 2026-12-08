@@ -95,6 +95,8 @@ class MainActivity : Activity() {
     private var gaplessEnabled = true
     private var showVisualizer = true
     private var showLyrics = true
+    private var keepScreenAwake = false
+    private var openNowPlayingOnLaunch = false
     private var searchFilter = "All"
     private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
     private val progressUpdater = object : Runnable {
@@ -128,6 +130,8 @@ class MainActivity : Activity() {
         gaplessEnabled = prefs.getBoolean("gapless_playback", true)
         showVisualizer = prefs.getBoolean("show_visualizer", true)
         showLyrics = prefs.getBoolean("show_lyrics", true)
+        keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
+        openNowPlayingOnLaunch = prefs.getBoolean("open_now_playing_on_launch", false)
         customEqLevels = (prefs.getString("eq_custom_levels", "0,0,0,0,0") ?: "0,0,0,0,0").split(",").mapNotNull { it.toIntOrNull() }.take(5).let { (it + List(5 - it.size) { 0 }).toIntArray() }
 
         // Reconnect the Activity UI to playback that is still owned by the foreground service.
@@ -147,6 +151,8 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4108)
         }
         applyPalette()
+        if (keepScreenAwake) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor = bg
         window.navigationBarColor = bg
         page = LinearLayout(this).apply {
@@ -155,7 +161,7 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(26), dp(22), dp(14))
         }
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        render("HOME")
+        render(if (openNowPlayingOnLaunch && exoPlayer?.isPlaying == true) "NOW_PLAYING" else "HOME")
         setContentView(page)
     }
 
@@ -1407,13 +1413,34 @@ class MainActivity : Activity() {
             "PLAYBACK" -> renderPlaybackSettings()
             "CUSTOMISATION" -> renderCustomisationSettings()
             "NOW_PLAYING" -> renderNowPlayingSettings()
-            "APP_BEHAVIOUR" -> content.addView(infoPanel("Background playback", "Playback continues through the foreground media service. Notification and media-session controls are managed by Android. Additional startup and notification preferences are next."))
+            "APP_BEHAVIOUR" -> renderAppBehaviourSettings()
             "STORAGE" -> content.addView(infoPanel("Library and storage", "Your favourites, recent tracks and playlists are stored locally. Library backup and restore remain available from the Library tab. Cache and offline-file management will be added here next."))
             "INTEGRATIONS" -> content.addView(infoPanel("Music and lyrics services", "Melodify currently searches supported music sources and retrieves synced lyrics when available. More source and service controls will be added here next."))
             "DEVICE_INTEGRATION" -> content.addView(infoPanel("Android device controls", "Audio focus, headphone-unplug handling, media notifications and lock-screen session controls are enabled. More Bluetooth and headset options will be added here next."))
         }
     }
 
+
+    private fun renderAppBehaviourSettings() {
+        content.addView(infoPanel("App experience", "Control how Melodify opens and whether your screen stays awake while you use the app. Background music playback continues through the Android media service."))
+        content.addView(actionButton(if (keepScreenAwake) "✓  Keep screen awake: ON" else "Keep screen awake: OFF").apply {
+            setOnClickListener {
+                keepScreenAwake = !keepScreenAwake
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("keep_screen_awake", keepScreenAwake).apply()
+                if (keepScreenAwake) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                render("SETTINGS")
+            }
+        }, margin(0, 12, 0, 0))
+        content.addView(actionButton(if (openNowPlayingOnLaunch) "✓  Open player on launch: ON" else "Open player on launch: OFF").apply {
+            setOnClickListener {
+                openNowPlayingOnLaunch = !openNowPlayingOnLaunch
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("open_now_playing_on_launch", openNowPlayingOnLaunch).apply()
+                render("SETTINGS")
+            }
+        }, margin(0, 10, 0, 0))
+        content.addView(infoPanel("Background playback & notifications", "Music playback and lock-screen media controls remain managed by the foreground playback service. These essential controls are not disabled by this page."), margin(0, 16, 0, 0))
+    }
 
     private fun renderNowPlayingSettings() {
         content.addView(infoPanel("Player display", "Choose which live elements appear on the Now Playing screen. These preferences are saved on this device."))
