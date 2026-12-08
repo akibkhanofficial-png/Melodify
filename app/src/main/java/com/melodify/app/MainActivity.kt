@@ -93,6 +93,8 @@ class MainActivity : Activity() {
     private var lyricsRequestId = 0
     private var dynamicThemeEnabled = false
     private var gaplessEnabled = true
+    private var showVisualizer = true
+    private var showLyrics = true
     private var searchFilter = "All"
     private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
     private val progressUpdater = object : Runnable {
@@ -124,6 +126,8 @@ class MainActivity : Activity() {
         playbackSpeed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.75f, 2.0f)
         dynamicThemeEnabled = prefs.getBoolean("dynamic_theme", false)
         gaplessEnabled = prefs.getBoolean("gapless_playback", true)
+        showVisualizer = prefs.getBoolean("show_visualizer", true)
+        showLyrics = prefs.getBoolean("show_lyrics", true)
         customEqLevels = (prefs.getString("eq_custom_levels", "0,0,0,0,0") ?: "0,0,0,0,0").split(",").mapNotNull { it.toIntOrNull() }.take(5).let { (it + List(5 - it.size) { 0 }).toIntArray() }
 
         // Reconnect the Activity UI to playback that is still owned by the foreground service.
@@ -578,33 +582,36 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }, margin(0, 0, 0, 12))
 
-        content.addView(text("LIVE AUDIO VISUALIZER", 10f, accent, true).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.14f
-        }, margin(0, 0, 0, 4))
-        visualizerView = MiniVisualizerView(this)
-        content.addView(visualizerView, LinearLayout.LayoutParams(-1, dp(46)))
-        val visualizerPermission = Button(this).apply {
-            text = if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
-                "Live visualizer enabled" else "Enable live visualizer"
-            textSize = 11f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = rounded(panel, 14)
-            setOnClickListener {
-                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
-                    text = "Live visualizer enabled"
-                } else {
-                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4112)
+        if (showVisualizer) {
+            content.addView(text("LIVE AUDIO VISUALIZER", 10f, accent, true).apply {
+                gravity = Gravity.CENTER
+                letterSpacing = 0.14f
+            }, margin(0, 0, 0, 4))
+            visualizerView = MiniVisualizerView(this)
+            content.addView(visualizerView, LinearLayout.LayoutParams(-1, dp(46)))
+            val visualizerPermission = Button(this).apply {
+                text = if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    "Live visualizer enabled" else "Enable live visualizer"
+                textSize = 11f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = rounded(panel, 14)
+                setOnClickListener {
+                    if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
+                        text = "Live visualizer enabled"
+                    } else {
+                        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4112)
+                    }
                 }
             }
+            content.addView(visualizerPermission, margin(0, 2, 0, 12))
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
+                visualizerPermission.text = "Live visualizer enabled"
+            }
         }
-        content.addView(visualizerPermission, margin(0, 2, 0, 12))
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
-            visualizerPermission.text = "Live visualizer enabled"
-        }
+
 
         val seek = SeekBar(this).apply {
             max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -698,11 +705,14 @@ class MainActivity : Activity() {
         content.addView(actionButton("◷  Speed  ${playbackSpeed}x").apply {
             setOnClickListener { showPlaybackSpeedOptions() }
         }, margin(0, 4, 0, 8))
-        val lyricsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(panel, 16); setPadding(dp(14), dp(14), dp(14), dp(14)) }
-        lyricsBox.addView(text("LYRICS", 11f, accent, true))
-        lyricsBox.addView(text("Loading lyrics…", 13f, muted, false).apply { tag = "lyrics_placeholder" }, margin(0, 8, 0, 0))
-        content.addView(lyricsBox, margin(0, 10, 0, 0))
-        loadLyrics(currentTrackTitle.substringBefore(" — "), currentTrackTitle.substringAfter(" — ", "" ), lyricsBox)
+        if (showLyrics) {
+            val lyricsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(panel, 16); setPadding(dp(14), dp(14), dp(14), dp(14)) }
+            lyricsBox.addView(text("LYRICS", 11f, accent, true))
+            lyricsBox.addView(text("Loading lyrics…", 13f, muted, false).apply { tag = "lyrics_placeholder" }, margin(0, 8, 0, 0))
+            content.addView(lyricsBox, margin(0, 10, 0, 0))
+            loadLyrics(currentTrackTitle.substringBefore(" — "), currentTrackTitle.substringAfter(" — ", "" ), lyricsBox)
+        }
+
         content.addView(actionButton("Back to music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 20))
         uiHandler.removeCallbacks(progressUpdater)
         uiHandler.post(progressUpdater)
@@ -1396,12 +1406,36 @@ class MainActivity : Activity() {
             "AUDIO_LAB" -> renderAudioLabSettings()
             "PLAYBACK" -> renderPlaybackSettings()
             "CUSTOMISATION" -> renderCustomisationSettings()
-            "NOW_PLAYING" -> content.addView(infoPanel("Player experience", "The live player already includes synced progress, icon-only controls, lyrics and a frequency visualizer. More layout and display controls will be added here next."))
+            "NOW_PLAYING" -> renderNowPlayingSettings()
             "APP_BEHAVIOUR" -> content.addView(infoPanel("Background playback", "Playback continues through the foreground media service. Notification and media-session controls are managed by Android. Additional startup and notification preferences are next."))
             "STORAGE" -> content.addView(infoPanel("Library and storage", "Your favourites, recent tracks and playlists are stored locally. Library backup and restore remain available from the Library tab. Cache and offline-file management will be added here next."))
             "INTEGRATIONS" -> content.addView(infoPanel("Music and lyrics services", "Melodify currently searches supported music sources and retrieves synced lyrics when available. More source and service controls will be added here next."))
             "DEVICE_INTEGRATION" -> content.addView(infoPanel("Android device controls", "Audio focus, headphone-unplug handling, media notifications and lock-screen session controls are enabled. More Bluetooth and headset options will be added here next."))
         }
+    }
+
+
+    private fun renderNowPlayingSettings() {
+        content.addView(infoPanel("Player display", "Choose which live elements appear on the Now Playing screen. These preferences are saved on this device."))
+        content.addView(actionButton(if (showVisualizer) "✓  Live frequency visualizer: ON" else "Live frequency visualizer: OFF").apply {
+            setOnClickListener {
+                showVisualizer = !showVisualizer
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("show_visualizer", showVisualizer).apply()
+                if (!showVisualizer) {
+                    stopAudioVisualizer()
+                    visualizerView = null
+                }
+                render("SETTINGS")
+            }
+        }, margin(0, 12, 0, 0))
+        content.addView(actionButton(if (showLyrics) "✓  Lyrics panel: ON" else "Lyrics panel: OFF").apply {
+            setOnClickListener {
+                showLyrics = !showLyrics
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("show_lyrics", showLyrics).apply()
+                render("SETTINGS")
+            }
+        }, margin(0, 10, 0, 0))
+        content.addView(infoPanel("Progress and controls", "Track progress stays synchronised with playback. Transport controls remain icon-only, as requested."), margin(0, 16, 0, 0))
     }
 
     private fun renderAudioLabSettings() {
