@@ -135,6 +135,7 @@ class MainActivity : Activity() {
         jioSaavnEnabled = prefs.getBoolean("integration_jiosaavn", true)
         audiusEnabled = prefs.getBoolean("integration_audius", true)
         lyricsServiceEnabled = prefs.getBoolean("integration_lrclib", true)
+        pauseOnHeadphoneDisconnect = prefs.getBoolean("device_pause_on_unplug", true)
         customEqLevels = (prefs.getString("eq_custom_levels", "0,0,0,0,0") ?: "0,0,0,0,0").split(",").mapNotNull { it.toIntOrNull() }.take(5).let { (it + List(5 - it.size) { 0 }).toIntArray() }
 
         // Reconnect the Activity UI to playback that is still owned by the foreground service.
@@ -981,7 +982,7 @@ class MainActivity : Activity() {
             .build()
         // Let ExoPlayer request/release audio focus and pause or duck appropriately.
         created.setAudioAttributes(musicAudioAttributes, true)
-        created.setHandleAudioBecomingNoisy(true)
+        created.setHandleAudioBecomingNoisy(pauseOnHeadphoneDisconnect)
         created.setPlaybackSpeed(playbackSpeed)
         created.setPauseAtEndOfMediaItems(!gaplessEnabled)
         created.addListener(object : Player.Listener {
@@ -1371,6 +1372,7 @@ class MainActivity : Activity() {
     private var jioSaavnEnabled = true
     private var audiusEnabled = true
     private var lyricsServiceEnabled = true
+    private var pauseOnHeadphoneDisconnect = true
 
     private fun renderSettings() {
         if (settingsSection.isBlank()) {
@@ -1428,10 +1430,25 @@ class MainActivity : Activity() {
             "APP_BEHAVIOUR" -> renderAppBehaviourSettings()
             "STORAGE" -> renderStorageSettings()
             "INTEGRATIONS" -> renderIntegrationsSettings()
-            "DEVICE_INTEGRATION" -> content.addView(infoPanel("Android device controls", "Audio focus, headphone-unplug handling, media notifications and lock-screen session controls are enabled. More Bluetooth and headset options will be added here next."))
+            "DEVICE_INTEGRATION" -> renderDeviceIntegrationSettings()
         }
     }
 
+
+    private fun renderDeviceIntegrationSettings() {
+        content.addView(infoPanel("Headphones and Bluetooth", "Choose how playback responds when your audio device disconnects. Android controls the actual Bluetooth routing and connected-device permissions."))
+        content.addView(actionButton(if (pauseOnHeadphoneDisconnect) "✓  Pause when headphones disconnect: ON" else "Pause when headphones disconnect: OFF").apply {
+            setOnClickListener {
+                pauseOnHeadphoneDisconnect = !pauseOnHeadphoneDisconnect
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("device_pause_on_unplug", pauseOnHeadphoneDisconnect).apply()
+                exoPlayer?.setHandleAudioBecomingNoisy(pauseOnHeadphoneDisconnect)
+                render("SETTINGS")
+            }
+        }, margin(0, 12, 0, 0))
+        content.addView(infoPanel("Bluetooth media controls", "Play, pause, next, previous and track progress are exposed through Android MediaSession for supported Bluetooth headsets and car systems."), margin(0, 12, 0, 0))
+        content.addView(infoPanel("Lock screen and notification", "The playback service publishes track details and media controls to the Android lock screen. Notification visibility can also depend on your phone's system notification and lock-screen settings."), margin(0, 12, 0, 0))
+        content.addView(infoPanel("Audio focus", "Melodify requests Android media audio focus so playback can respond to calls and other apps that need sound."), margin(0, 12, 0, 0))
+    }
 
     private fun renderIntegrationsSettings() {
         content.addView(infoPanel("Connected music services", "Choose which catalogues Melodify can search. These switches are saved on this phone."))
