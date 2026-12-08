@@ -1414,12 +1414,58 @@ class MainActivity : Activity() {
             "CUSTOMISATION" -> renderCustomisationSettings()
             "NOW_PLAYING" -> renderNowPlayingSettings()
             "APP_BEHAVIOUR" -> renderAppBehaviourSettings()
-            "STORAGE" -> content.addView(infoPanel("Library and storage", "Your favourites, recent tracks and playlists are stored locally. Library backup and restore remain available from the Library tab. Cache and offline-file management will be added here next."))
+            "STORAGE" -> renderStorageSettings()
             "INTEGRATIONS" -> content.addView(infoPanel("Music and lyrics services", "Melodify currently searches supported music sources and retrieves synced lyrics when available. More source and service controls will be added here next."))
             "DEVICE_INTEGRATION" -> content.addView(infoPanel("Android device controls", "Audio focus, headphone-unplug handling, media notifications and lock-screen session controls are enabled. More Bluetooth and headset options will be added here next."))
         }
     }
 
+
+    private fun renderStorageSettings() {
+        val cacheBytes = directorySize(cacheDir) + (externalCacheDir?.let { directorySize(it) } ?: 0L)
+        val appFilesBytes = directorySize(filesDir)
+        content.addView(infoPanel("Storage overview", "Melodify keeps your favourites, recent tracks, playlists and settings on this phone. Clearing cache will not delete your library or settings."))
+        content.addView(infoPanel("App cache", formatStorageSize(cacheBytes)), margin(0, 12, 0, 0))
+        content.addView(infoPanel("Saved app data", formatStorageSize(appFilesBytes)), margin(0, 8, 0, 0))
+        content.addView(actionButton("Clear temporary cache").apply {
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Clear temporary cache?")
+                    .setMessage("This removes temporary cached files only. Your favourites, playlists, settings and phone music will remain safe.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear cache") { _, _ ->
+                        val cleared = runCatching {
+                            cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                            externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                            true
+                        }.getOrDefault(false)
+                        Toast.makeText(this@MainActivity, if (cleared) "Temporary cache cleared" else "Some cache files could not be removed", Toast.LENGTH_SHORT).show()
+                        render("SETTINGS")
+                    }.show()
+            }
+        }, margin(0, 12, 0, 0))
+        content.addView(actionButton("Create library backup").apply {
+            setOnClickListener { createBackupFile() }
+        }, margin(0, 10, 0, 0))
+        content.addView(actionButton("Restore library backup").apply {
+            setOnClickListener { chooseBackupFile() }
+        }, margin(0, 8, 0, 0))
+        content.addView(infoPanel("Offline music", "Play music stored on your phone from Library. Melodify does not currently manage downloaded offline copies of streamed songs."), margin(0, 14, 0, 0))
+    }
+
+    private fun directorySize(directory: java.io.File?): Long {
+        if (directory == null || !directory.exists()) return 0L
+        return if (directory.isFile) directory.length() else directory.listFiles()?.sumOf { directorySize(it) } ?: 0L
+    }
+
+    private fun formatStorageSize(bytes: Long): String {
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(java.util.Locale.US, "%.1f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format(java.util.Locale.US, "%.1f MB", mb)
+        return String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
+    }
 
     private fun renderAppBehaviourSettings() {
         content.addView(infoPanel("App experience", "Control how Melodify opens and whether your screen stays awake while you use the app. Background music playback continues through the Android media service."))
