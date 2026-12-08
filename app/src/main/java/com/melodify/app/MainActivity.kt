@@ -132,6 +132,9 @@ class MainActivity : Activity() {
         showLyrics = prefs.getBoolean("show_lyrics", true)
         keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
         openNowPlayingOnLaunch = prefs.getBoolean("open_now_playing_on_launch", false)
+        jioSaavnEnabled = prefs.getBoolean("integration_jiosaavn", true)
+        audiusEnabled = prefs.getBoolean("integration_audius", true)
+        lyricsServiceEnabled = prefs.getBoolean("integration_lrclib", true)
         customEqLevels = (prefs.getString("eq_custom_levels", "0,0,0,0,0") ?: "0,0,0,0,0").split(",").mapNotNull { it.toIntOrNull() }.take(5).let { (it + List(5 - it.size) { 0 }).toIntArray() }
 
         // Reconnect the Activity UI to playback that is still owned by the foreground service.
@@ -716,7 +719,8 @@ class MainActivity : Activity() {
             lyricsBox.addView(text("LYRICS", 11f, accent, true))
             lyricsBox.addView(text("Loading lyrics…", 13f, muted, false).apply { tag = "lyrics_placeholder" }, margin(0, 8, 0, 0))
             content.addView(lyricsBox, margin(0, 10, 0, 0))
-            loadLyrics(currentTrackTitle.substringBefore(" — "), currentTrackTitle.substringAfter(" — ", "" ), lyricsBox)
+            if (lyricsServiceEnabled) loadLyrics(currentTrackTitle.substringBefore(" — "), currentTrackTitle.substringAfter(" — ", "" ), lyricsBox)
+            else lyricsBox.addView(text("Lyrics service is disabled. Enable LRCLIB in Settings → Integrations.", 13f, muted, false), margin(0, 8, 0, 0))
         }
 
         content.addView(actionButton("Back to music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 20))
@@ -786,7 +790,12 @@ class MainActivity : Activity() {
     private fun searchCatalog(term: String, results: LinearLayout, filter: String = "All") {
         queueTracks.clear()
         results.removeAllViews()
-        results.addView(text("Searching Bollywood, Punjabi, Bhojpuri and English sources...", 14f, muted, false))
+        results.addView(text("Searching enabled music sources...", 14f, muted, false))
+        if (!jioSaavnEnabled) {
+            if (audiusEnabled) searchAudiusCatalog(term, results, filter)
+            else results.addView(infoPanel("No music source enabled", "Open Settings and enable a catalogue."))
+            return
+        }
         Thread {
             try {
                 val encoded = URLEncoder.encode(term, "UTF-8").replace("+", "%20")
@@ -844,7 +853,7 @@ class MainActivity : Activity() {
                     results.addView(infoPanel("JioSaavn temporarily unavailable", "Checking the additional music catalogue..."))
                 }
             }
-            searchAudiusCatalog(term, results, filter)
+            if (audiusEnabled) searchAudiusCatalog(term, results, filter)
         }.start()
     }
 
@@ -1359,6 +1368,9 @@ class MainActivity : Activity() {
     }
 
     private var settingsSection = ""
+    private var jioSaavnEnabled = true
+    private var audiusEnabled = true
+    private var lyricsServiceEnabled = true
 
     private fun renderSettings() {
         if (settingsSection.isBlank()) {
@@ -1415,11 +1427,29 @@ class MainActivity : Activity() {
             "NOW_PLAYING" -> renderNowPlayingSettings()
             "APP_BEHAVIOUR" -> renderAppBehaviourSettings()
             "STORAGE" -> renderStorageSettings()
-            "INTEGRATIONS" -> content.addView(infoPanel("Music and lyrics services", "Melodify currently searches supported music sources and retrieves synced lyrics when available. More source and service controls will be added here next."))
+            "INTEGRATIONS" -> renderIntegrationsSettings()
             "DEVICE_INTEGRATION" -> content.addView(infoPanel("Android device controls", "Audio focus, headphone-unplug handling, media notifications and lock-screen session controls are enabled. More Bluetooth and headset options will be added here next."))
         }
     }
 
+
+    private fun renderIntegrationsSettings() {
+        content.addView(infoPanel("Connected music services", "Choose which catalogues Melodify can search. These switches are saved on this phone."))
+        content.addView(actionButton(if (jioSaavnEnabled) "✓  JioSaavn catalogue: ON" else "JioSaavn catalogue: OFF").apply {
+            setOnClickListener { jioSaavnEnabled = !jioSaavnEnabled; getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("integration_jiosaavn", jioSaavnEnabled).apply(); render("SETTINGS") }
+        }, margin(0, 12, 0, 0))
+        content.addView(text("Indian and regional music search.", 12f, muted, false), margin(4, 4, 0, 8))
+        content.addView(actionButton(if (audiusEnabled) "✓  Audius catalogue: ON" else "Audius catalogue: OFF").apply {
+            setOnClickListener { audiusEnabled = !audiusEnabled; getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("integration_audius", audiusEnabled).apply(); render("SETTINGS") }
+        }, margin(0, 4, 0, 0))
+        content.addView(text("Independent and international music catalogue.", 12f, muted, false), margin(4, 4, 0, 8))
+        content.addView(actionButton(if (lyricsServiceEnabled) "✓  LRCLIB lyrics: ON" else "LRCLIB lyrics: OFF").apply {
+            setOnClickListener { lyricsServiceEnabled = !lyricsServiceEnabled; getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("integration_lrclib", lyricsServiceEnabled).apply(); render("SETTINGS") }
+        }, margin(0, 4, 0, 0))
+        content.addView(text("Fetch synced or plain lyrics when available.", 12f, muted, false), margin(4, 4, 0, 8))
+        if (!jioSaavnEnabled && !audiusEnabled) content.addView(infoPanel("No active music source", "Enable at least one catalogue to search and play tracks."), margin(0, 12, 0, 0))
+        content.addView(infoPanel("Privacy", "Search and lyric queries are sent to the selected services. Availability depends on each provider."), margin(0, 12, 0, 0))
+    }
 
     private fun renderStorageSettings() {
         val cacheBytes = directorySize(cacheDir) + (externalCacheDir?.let { directorySize(it) } ?: 0L)
