@@ -32,6 +32,8 @@ import android.media.audiofx.Visualizer
 import android.provider.MediaStore
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -948,6 +950,13 @@ class MainActivity : Activity() {
     private fun getOrCreatePlayer(): ExoPlayer {
         exoPlayer?.let { return it }
         val created = ExoPlayer.Builder(this).build()
+        val musicAudioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        // Let ExoPlayer request/release audio focus and pause or duck appropriately.
+        created.setAudioAttributes(musicAudioAttributes, true)
+        created.setHandleAudioBecomingNoisy(true)
         created.setPlaybackSpeed(playbackSpeed)
         created.setPauseAtEndOfMediaItems(!gaplessEnabled)
         created.addListener(object : Player.Listener {
