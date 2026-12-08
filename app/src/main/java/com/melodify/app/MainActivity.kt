@@ -1342,53 +1342,70 @@ class MainActivity : Activity() {
         content.addView(actionButton("Explore more music").apply { setOnClickListener { render("SEARCH") } }, margin(0, 16, 0, 0))
     }
 
+    private var settingsSection = ""
+
     private fun renderSettings() {
-        content.addView(text("SETTINGS", 14f, accent, true))
-        content.addView(text("Make it yours.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
-        content.addView(text("Personalise your Melodify experience.", 14f, muted, false), margin(0, 0, 0, 22))
-        content.addView(infoPanel("Appearance", "Choose a theme and accent colour. Your choices are saved on this device."))
-        content.addView(actionButton(if (lightTheme) "Switch to Dark Theme" else "Switch to Light Theme").apply {
+        if (settingsSection.isBlank()) {
+            content.addView(text("SETTINGS", 14f, accent, true))
+            content.addView(text("Make it yours.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
+            content.addView(text("Eight focused spaces to tune your music experience.", 14f, muted, false), margin(0, 0, 0, 20))
+            val sections = listOf(
+                Triple("AUDIO_LAB", "♫  Audio Lab", "Bass boost, equalizer and sound effects"),
+                Triple("PLAYBACK", "▶  Playback", "Playback behaviour, gapless and sleep timer"),
+                Triple("NOW_PLAYING", "▣  Now Playing", "Player layout, lyrics and visualizer"),
+                Triple("APP_BEHAVIOUR", "⚙  App Behaviour", "Startup, background playback and notifications"),
+                Triple("CUSTOMISATION", "✦  Customisation", "Themes, accent colour and visual style"),
+                Triple("STORAGE", "▤  Storage", "Cache, offline files and storage tools"),
+                Triple("INTEGRATIONS", "⌁  Integrations", "Music sources and lyrics services"),
+                Triple("DEVICE_INTEGRATION", "▣  Device Integration", "Lock screen, headset and Bluetooth controls")
+            )
+            sections.forEach { item ->
+                content.addView(actionButton(item.second + "   ›").apply {
+                    setOnClickListener {
+                        settingsSection = item.first
+                        render("SETTINGS")
+                    }
+                }, margin(0, 0, 0, 10))
+                content.addView(text(item.third, 12f, muted, false), margin(4, -7, 0, 12))
+            }
+            return
+        }
+
+        content.addView(actionButton("‹  All Settings").apply {
             setOnClickListener {
-                lightTheme = !lightTheme
-                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("light_theme", lightTheme).apply()
-                applyPalette()
+                settingsSection = ""
                 render("SETTINGS")
             }
-        }, margin(0, 12, 0, 0))
-        content.addView(actionButton(if (dynamicThemeEnabled) "✓ Dynamic album-colour theme" else "Dynamic album-colour theme").apply {
-            setOnClickListener {
-                dynamicThemeEnabled = !dynamicThemeEnabled
-                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("dynamic_theme", dynamicThemeEnabled).apply()
-                Toast.makeText(this@MainActivity, if (dynamicThemeEnabled) "Album colour theme enabled" else "Manual accent theme enabled", Toast.LENGTH_SHORT).show()
-                render("SETTINGS")
-            }
-        }, margin(0, 10, 0, 0))
-        content.addView(actionButton("Change Accent Colour").apply {
-            setOnClickListener {
-                accentIndex = (accentIndex + 1) % accentChoices.size
-                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("accent_index", accentIndex).apply()
-                applyPalette()
-                render("SETTINGS")
-            }
-        }, margin(0, 10, 0, 0))
-        val sleepEnd = PlaybackNotificationService.sleepTimerEndAtMillis
-        val sleepActive = sleepEnd > System.currentTimeMillis()
-        val sleepRemaining = if (sleepActive) ((sleepEnd - System.currentTimeMillis() + 59_999L) / 60_000L).toInt() else 0
-        content.addView(text("SLEEP TIMER", 12f, accent, true), margin(0, 22, 0, 8))
-        content.addView(infoPanel(
-            if (sleepActive) "Timer active" else "Music stops automatically",
-            if (sleepActive) "Playback will pause in about $sleepRemaining minute(s)." else "Choose 15, 30, 45 or 60 minutes."
-        ))
-        content.addView(actionButton("Set sleep timer").apply {
-            setOnClickListener { showSleepTimerOptions() }
-        }, margin(0, 10, 0, 0))
-        if (sleepActive) content.addView(actionButton("Cancel sleep timer").apply {
-            setOnClickListener {
-                startService(Intent(this@MainActivity, PlaybackNotificationService::class.java).setAction(PlaybackNotificationService.ACTION_CANCEL_SLEEP_TIMER))
-                render("SETTINGS")
-            }
-        }, margin(0, 8, 0, 0))
-        content.addView(infoPanel("Audio quality", "The stream plays at the quality supplied by its music source. No extra volume reduction is applied by Melodify."), margin(0, 22, 0, 0))
+        }, margin(0, 0, 0, 16))
+
+        val title = when (settingsSection) {
+            "AUDIO_LAB" -> "Audio Lab"
+            "PLAYBACK" -> "Playback"
+            "NOW_PLAYING" -> "Now Playing"
+            "APP_BEHAVIOUR" -> "App Behaviour"
+            "CUSTOMISATION" -> "Customisation"
+            "STORAGE" -> "Storage"
+            "INTEGRATIONS" -> "Integrations"
+            "DEVICE_INTEGRATION" -> "Device Integration"
+            else -> "Settings"
+        }
+        content.addView(text(title.uppercase(), 13f, accent, true))
+        content.addView(text(title, 27f, Color.WHITE, true), margin(0, 7, 0, 18))
+
+        when (settingsSection) {
+            "AUDIO_LAB" -> renderAudioLabSettings()
+            "PLAYBACK" -> renderPlaybackSettings()
+            "CUSTOMISATION" -> renderCustomisationSettings()
+            "NOW_PLAYING" -> content.addView(infoPanel("Player experience", "The live player already includes synced progress, icon-only controls, lyrics and a frequency visualizer. More layout and display controls will be added here next."))
+            "APP_BEHAVIOUR" -> content.addView(infoPanel("Background playback", "Playback continues through the foreground media service. Notification and media-session controls are managed by Android. Additional startup and notification preferences are next."))
+            "STORAGE" -> content.addView(infoPanel("Library and storage", "Your favourites, recent tracks and playlists are stored locally. Library backup and restore remain available from the Library tab. Cache and offline-file management will be added here next."))
+            "INTEGRATIONS" -> content.addView(infoPanel("Music and lyrics services", "Melodify currently searches supported music sources and retrieves synced lyrics when available. More source and service controls will be added here next."))
+            "DEVICE_INTEGRATION" -> content.addView(infoPanel("Android device controls", "Audio focus, headphone-unplug handling, media notifications and lock-screen session controls are enabled. More Bluetooth and headset options will be added here next."))
+        }
+    }
+
+    private fun renderAudioLabSettings() {
+        content.addView(infoPanel("Sound controls", "Tune bass and equalizer. Changes are saved on this device."))
         content.addView(text("BASS BOOST  •  $bassStrength / 700", 12f, accent, true), margin(0, 18, 0, 4))
         val bassControl = SeekBar(this).apply {
             max = 700
@@ -1424,6 +1441,11 @@ class MainActivity : Activity() {
         }
         content.addView(eqRow)
         content.addView(actionButton("Custom 5-band equalizer").apply { setOnClickListener { showCustomEqualizer() } }, margin(0, 8, 0, 0))
+        content.addView(infoPanel("Output level", "Melodify keeps normal player output. Bass and EQ are optional tone effects."), margin(0, 16, 0, 0))
+    }
+
+    private fun renderPlaybackSettings() {
+        content.addView(infoPanel("Audio quality", "The stream plays at the quality supplied by its music source."))
         content.addView(text(if (gaplessEnabled) "Gapless playback: ON" else "Gapless playback: OFF", 12f, accent, true), margin(0, 18, 0, 6))
         content.addView(actionButton(if (gaplessEnabled) "Turn gapless playback off" else "Turn gapless playback on").apply {
             setOnClickListener {
@@ -1433,10 +1455,49 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         })
-        content.addView(infoPanel("Volume protection", "Melodify keeps the player output at its normal full level (100%). Bass and EQ are optional tone effects; they do not lower the app's volume setting."), margin(0, 16, 0, 0))
-        content.addView(infoPanel("About Melodify", "Version 1.0.0 • Music, your way."), margin(0, 12, 0, 0))
+        val sleepEnd = PlaybackNotificationService.sleepTimerEndAtMillis
+        val sleepActive = sleepEnd > System.currentTimeMillis()
+        val sleepRemaining = if (sleepActive) ((sleepEnd - System.currentTimeMillis() + 59_999L) / 60_000L).toInt() else 0
+        content.addView(text("SLEEP TIMER", 12f, accent, true), margin(0, 22, 0, 8))
+        content.addView(infoPanel(if (sleepActive) "Timer active" else "Music stops automatically", if (sleepActive) "Playback will pause in about $sleepRemaining minute(s)." else "Choose 15, 30, 45 or 60 minutes."))
+        content.addView(actionButton("Set sleep timer").apply { setOnClickListener { showSleepTimerOptions() } }, margin(0, 10, 0, 0))
+        if (sleepActive) content.addView(actionButton("Cancel sleep timer").apply {
+            setOnClickListener {
+                startService(Intent(this@MainActivity, PlaybackNotificationService::class.java).setAction(PlaybackNotificationService.ACTION_CANCEL_SLEEP_TIMER))
+                render("SETTINGS")
+            }
+        }, margin(0, 8, 0, 0))
+        content.addView(infoPanel("More playback controls", "Shuffle, repeat and playback speed are available in the player. Dedicated settings will be added here next."), margin(0, 16, 0, 0))
     }
 
+    private fun renderCustomisationSettings() {
+        content.addView(infoPanel("Appearance", "Choose a theme and accent colour. Your choices are saved on this device."))
+        content.addView(actionButton(if (lightTheme) "Switch to Dark Theme" else "Switch to Light Theme").apply {
+            setOnClickListener {
+                lightTheme = !lightTheme
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("light_theme", lightTheme).apply()
+                applyPalette()
+                render("SETTINGS")
+            }
+        }, margin(0, 12, 0, 0))
+        content.addView(actionButton(if (dynamicThemeEnabled) "✓ Dynamic album-colour theme" else "Dynamic album-colour theme").apply {
+            setOnClickListener {
+                dynamicThemeEnabled = !dynamicThemeEnabled
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("dynamic_theme", dynamicThemeEnabled).apply()
+                Toast.makeText(this@MainActivity, if (dynamicThemeEnabled) "Album colour theme enabled" else "Manual accent theme enabled", Toast.LENGTH_SHORT).show()
+                render("SETTINGS")
+            }
+        }, margin(0, 10, 0, 0))
+        content.addView(actionButton("Change Accent Colour").apply {
+            setOnClickListener {
+                accentIndex = (accentIndex + 1) % accentChoices.size
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("accent_index", accentIndex).apply()
+                applyPalette()
+                render("SETTINGS")
+            }
+        }, margin(0, 10, 0, 0))
+        content.addView(infoPanel("More personalisation", "Font size, player layouts and animation preferences will be added here next."), margin(0, 16, 0, 0))
+    }
 
     private fun applyDynamicAccent(bitmap: Bitmap) {
         if (!dynamicThemeEnabled || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return
