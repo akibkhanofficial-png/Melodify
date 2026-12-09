@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
     private var eqEnabled = true
     private var audioPassPage = false
+    private var audioOutputCallback: android.media.AudioDeviceCallback? = null
     private var eqEditorTab = "Graph"
     private var eqPreamp = 0
     private var autoPreampEnabled = true
@@ -130,6 +131,39 @@ class MainActivity : Activity() {
                 playPauseButton?.text = if (player.isPlaying) "Ⅱ" else "▶"
                 uiHandler.postDelayed(this, 500)
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && audioOutputCallback == null) {
+            val audioManager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            audioOutputCallback = object : android.media.AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>) {
+                    refreshAudioPassIfVisible()
+                }
+                override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>) {
+                    refreshAudioPassIfVisible()
+                }
+            }
+            audioManager.registerAudioDeviceCallback(audioOutputCallback, Handler(Looper.getMainLooper()))
+        }
+    }
+
+    override fun onStop() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            audioOutputCallback?.let { callback ->
+                val audioManager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                audioManager.unregisterAudioDeviceCallback(callback)
+            }
+        }
+        audioOutputCallback = null
+        super.onStop()
+    }
+
+    private fun refreshAudioPassIfVisible() {
+        if (audioPassPage && currentTab == "SETTINGS" && ::page.isInitialized) {
+            render("SETTINGS")
         }
     }
 
@@ -1962,8 +1996,8 @@ class MainActivity : Activity() {
 
         // Android routes media automatically. The switch records the user's preference;
         // it cannot force a route outside the platform's audio policy.
-        option("Use USB DAC when connected", "pass_use_dac", true,
-            if (usbDac != null) "USB output detected. Android manages the actual media route." else "Available when a USB audio device is connected.", usbDac != null)
+        option("Prefer USB DAC when connected", "pass_use_dac", true,
+            if (usbDac != null) "USB output detected. Android manages the actual media route; this preference is saved by Melodify." else "Connect a USB audio device. This page refreshes automatically when an output is connected.", usbDac != null)
         option("32-bit float output", "pass_hires_32", false,
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP)
                 "Requests ExoPlayer 32-bit float PCM output where possible. Takes effect when the player is created again; Android may fall back if unsupported."
@@ -1974,7 +2008,7 @@ class MainActivity : Activity() {
             "Disabled until a dedicated resampling audio processor is integrated into the playback pipeline.", false)
         option("Bit-perfect passthrough", "pass_bitperfect", false,
             "Disabled: shared Android mixer processing prevents a bit-perfect guarantee.", false)
-        content.addView(infoPanel("Current playback path", "Melodify currently plays through ExoPlayer and Android's shared audio path. This page reports device capabilities; it does not claim that unsupported hi-res, exclusive or bit-perfect modes are active."), margin(0, 14, 0, 0))
+        content.addView(infoPanel("Current playback path", "Melodify currently plays through ExoPlayer and Android's shared audio path. Output capabilities refresh when a device is connected or removed. USB routing remains controlled by Android; unsupported exclusive and bit-perfect modes are not active."), margin(0, 14, 0, 0))
     }
 
     private fun renderPlaybackSettings() {
