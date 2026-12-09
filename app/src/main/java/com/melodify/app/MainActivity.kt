@@ -38,6 +38,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import org.json.JSONObject
 import org.json.JSONArray
@@ -1005,7 +1006,11 @@ class MainActivity : Activity() {
 
     private fun getOrCreatePlayer(): ExoPlayer {
         exoPlayer?.let { return it }
-        val created = ExoPlayer.Builder(this).build()
+        val passPrefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
+        val enableFloatOutput = passPrefs.getBoolean("pass_hires_32", false) &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP
+        val renderersFactory = DefaultRenderersFactory(this).setEnableAudioFloatOutput(enableFloatOutput)
+        val created = ExoPlayer.Builder(this, renderersFactory).build()
         val musicAudioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -1959,8 +1964,10 @@ class MainActivity : Activity() {
         // it cannot force a route outside the platform's audio policy.
         option("Use USB DAC when connected", "pass_use_dac", true,
             if (usbDac != null) "USB output detected. Android manages the actual media route." else "Available when a USB audio device is connected.", usbDac != null)
-        option("Hi-res output (32-bit)", "pass_hires_32", false,
-            if (supportsPcm32) "Output reports 32-bit capability, but the current ExoPlayer sink does not request 32-bit output." else "Disabled: connected output does not report 32-bit PCM support.", false)
+        option("32-bit float output", "pass_hires_32", false,
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP)
+                "Requests ExoPlayer 32-bit float PCM output where possible. Takes effect when the player is created again; Android may fall back if unsupported."
+            else "Unavailable on this Android version.", android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP)
         option("Exclusive mode", "pass_exclusive", false,
             "Disabled: this player uses Android's shared ExoPlayer audio output; exclusive USB output is not implemented.", false)
         option("Melodify own Hi-Fi resampler", "pass_hifi_resampler", false,
