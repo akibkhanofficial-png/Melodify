@@ -187,7 +187,7 @@ class MainActivity : Activity() {
         pauseOnHeadphoneDisconnect = prefs.getBoolean("device_pause_on_unplug", true)
         customEqLevels = (prefs.getString("eq_custom_levels", "0,0,0,0,0") ?: "0,0,0,0,0").split(",").mapNotNull { it.toIntOrNull() }.take(5).let { (it + List(5 - it.size) { 0 }).toIntArray() }
         eqEnabled = prefs.getBoolean("eq_enabled", true)
-        eqPreamp = prefs.getInt("eq_preamp", 0).coerceIn(-12, 12)
+        eqPreamp = prefs.getInt("eq_preamp", 0).coerceIn(-12, 0)
         autoPreampEnabled = prefs.getBoolean("eq_auto_preamp", true)
         runCatching {
             val savedNodes = JSONArray(prefs.getString("eq_parametric_nodes", "[]") ?: "[]")
@@ -1110,7 +1110,7 @@ class MainActivity : Activity() {
         val index = queueTracks.indexOf(track)
         if (index < 0) return
         val player = getOrCreatePlayer()
-        player.volume = 1.0f
+        applyEqPreamp()
         player.setPauseAtEndOfMediaItems(!gaplessEnabled)
         if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
         activeQueueTracks.clear()
@@ -1148,7 +1148,7 @@ class MainActivity : Activity() {
         }
         try {
             val player = getOrCreatePlayer()
-            player.volume = 1.0f
+            applyEqPreamp()
             player.setPauseAtEndOfMediaItems(!gaplessEnabled)
             if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
             currentStreamUrl = url
@@ -1640,6 +1640,21 @@ class MainActivity : Activity() {
         getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
             .putString("eq_parametric_nodes", array.toString()).apply()
         applyParametricEqToDevice()
+        applyEqPreamp()
+    }
+
+    /**
+     * ExoPlayer's app-volume stage can attenuate the signal but cannot provide
+     * positive gain above 0 dB. Auto preamp therefore cuts by the largest
+     * enabled EQ boost to leave headroom and avoid digital clipping.
+     */
+    private fun applyEqPreamp() {
+        val player = exoPlayer ?: return
+        val peakBoost = if (eqEnabled && autoPreampEnabled) {
+            eqNodes.filter { it.enabled }.maxOfOrNull { it.gain.coerceAtLeast(0f) } ?: 0f
+        } else 0f
+        val effectiveDb = (eqPreamp - peakBoost).coerceIn(-24f, 0f)
+        player.volume = Math.pow(10.0, (effectiveDb / 20.0).toDouble()).toFloat().coerceIn(0f, 1f)
     }
 
     private fun syncEqNodesToDevice() {
@@ -1704,6 +1719,7 @@ class MainActivity : Activity() {
                 eqEnabled = !eqEnabled
                 prefs.edit().putBoolean("eq_enabled", eqEnabled).apply()
                 runCatching { equalizer?.enabled = eqEnabled }
+                applyEqPreamp()
                 render("SETTINGS")
             }
         }, LinearLayout.LayoutParams(dp(82), dp(48)))
@@ -1805,17 +1821,29 @@ class MainActivity : Activity() {
             }
         }
         content.addView(text("OUTPUT", 12f, muted, true), margin(0, 20, 0, 8))
-        content.addView(text("Preamp", 15f, Color.WHITE, true))
+        content.addView(text("Preamp attenuation  ${eqPreamp} dB", 15f, Color.WHITE, true))
         content.addView(SeekBar(this).apply {
-            max = 240; progress = (eqPreamp + 12) * 10
+            max = 120; progress = (eqPreamp + 12) * 10
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { if(fromUser) eqPreamp = value / 10 - 12 }
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) eqPreamp = (value / 10 - 12).coerceIn(-12, 0)
+                }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onStopTrackingTouch(bar: SeekBar?) { prefs.edit().putInt("eq_preamp", eqPreamp).apply() }
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    prefs.edit().putInt("eq_preamp", eqPreamp).apply()
+                    applyEqPreamp()
+                    render("SETTINGS")
+                }
             })
         }, LinearLayout.LayoutParams(-1, dp(40)))
+        content.addView(text("Auto preamp reduces output by the strongest active EQ boost. Manual attenuation is applied in the player; positive gain is not offered because the Android player volume stage cannot amplify above 0 dB.", 11f, muted, false), margin(0, 0, 0, 8))
         content.addView(actionButton(if (autoPreampEnabled) "Auto preamp  ON" else "Auto preamp  OFF").apply {
-            setOnClickListener { autoPreampEnabled = !autoPreampEnabled; prefs.edit().putBoolean("eq_auto_preamp", autoPreampEnabled).apply(); render("SETTINGS") }
+            setOnClickListener {
+                autoPreampEnabled = !autoPreampEnabled
+                prefs.edit().putBoolean("eq_auto_preamp", autoPreampEnabled).apply()
+                applyEqPreamp()
+                render("SETTINGS")
+            }
         })
     }
 
