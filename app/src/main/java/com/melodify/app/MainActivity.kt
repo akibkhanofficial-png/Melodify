@@ -100,6 +100,7 @@ class MainActivity : Activity() {
     private var searchFilter = "All"
     private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
     private var eqEnabled = true
+    private var audioPassPage = false
     private var eqEditorTab = "Graph"
     private var eqPreamp = 0
     private var autoPreampEnabled = true
@@ -1644,6 +1645,13 @@ class MainActivity : Activity() {
     }
 
     private fun renderAudioLabSettings() {
+        if (audioPassPage) {
+            renderAudioPassSettings()
+            return
+        }
+        content.addView(actionButton("Audio Pass  ›").apply {
+            setOnClickListener { audioPassPage = true; render("SETTINGS") }
+        }, margin(0, 0, 0, 14))
         val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
         content.addView(text("Equalizer", 27f, Color.WHITE, true), margin(0, 0, 0, 18))
         val toggle = LinearLayout(this).apply {
@@ -1886,6 +1894,48 @@ class MainActivity : Activity() {
             return true
         }
         private fun sp(value: Float) = value * resources.displayMetrics.scaledDensity
+    }
+
+    private fun renderAudioPassSettings() {
+        content.addView(actionButton("‹  Back to Equalizer").apply {
+            setOnClickListener { audioPassPage = false; render("SETTINGS") }
+        }, margin(0, 0, 0, 14))
+        content.addView(text("AUDIO PASS", 13f, accent, true))
+        content.addView(text("Hi-Res Audio Output", 25f, Color.WHITE, true), margin(0, 6, 0, 18))
+        val audioManager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        val devices = runCatching { audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).toList() }.getOrDefault(emptyList())
+        val connected = devices.any { device ->
+            device.type == android.media.AudioDeviceInfo.TYPE_USB_DEVICE ||
+            device.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET ||
+            device.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+            device.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
+        }
+        val output = devices.firstOrNull { it.isSink }
+        val rate = output?.sampleRates?.firstOrNull()?.toString() ?: "48000"
+        content.addView(infoPanel("STATUS", if (connected) "Connected · Compatible audio output detected" else "Not connected\nPlug in some USB DAC / connect your headphones."))
+        content.addView(text("ANDROID MIXER", 12f, muted, true), margin(0, 20, 0, 8))
+        content.addView(text(if (connected) "${rate} Hz" else "48 kHz", 30f, Color.WHITE, true), margin(0, 0, 0, 16))
+        content.addView(text("OPTIONS", 12f, muted, true), margin(0, 0, 0, 8))
+        fun option(label: String, key: String, defaultValue: Boolean, detail: String) {
+            val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
+            val enabled = prefs.getBoolean(key, defaultValue)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(panel, 16); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            line.addView(text(label, 15f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+            line.addView(android.widget.Switch(this).apply {
+                isChecked = enabled
+                setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+            })
+            row.addView(line)
+            row.addView(text(detail, 11f, muted, false), margin(0, 5, 0, 0))
+            content.addView(row, margin(0, 6, 0, 0))
+        }
+        option("Use the DAC when connected", "pass_use_dac", true, "Prefer a connected external USB DAC when Android makes it available.")
+        option("Hi-res output (32-bit)", "pass_hires_32", false, "Actual format depends on Android, DAC and player support.")
+        option("Exclusive mode", "pass_exclusive", false, "Exclusive output is not available through the current shared Android audio path.")
+        option("Melodify own Hi-Fi resampler", "pass_hifi_resampler", false, "Preference saved; dedicated high-quality resampling is not active yet.")
+        option("Bit-perfect passthrough", "pass_bitperfect", false, "Requires a compatible exclusive USB audio path; not active in the current player.")
+        content.addView(infoPanel("Compatibility", "Android may continue using its shared mixer. Unsupported DAC, exclusive, 32-bit or bit-perfect modes will not be forced on devices that cannot provide them."), margin(0, 14, 0, 0))
     }
 
     private fun renderPlaybackSettings() {
