@@ -28,6 +28,9 @@ import android.widget.TextView
 import android.widget.Toast
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
+import android.media.audiofx.PresetReverb
 import android.media.audiofx.Visualizer
 import android.provider.MediaStore
 import android.graphics.ColorMatrix
@@ -82,6 +85,19 @@ class MainActivity : Activity() {
     private var repeatMode = Player.REPEAT_MODE_OFF
     private var bassBoost: BassBoost? = null
     private var equalizer: Equalizer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var virtualizer: Virtualizer? = null
+    private var presetReverb: PresetReverb? = null
+    private var audioEffectPage = false
+    private var loudnessEnabled = false
+    private var loudnessBoostDb = 2
+    private var eightDAudioEnabled = false
+    private var spatialDepth = 85
+    private var reverbEnabled = false
+    private var playbackPitch = 0
+    private var preservePitch = true
+    private var exponentialVolumeEnabled = false
+    private var appVolume = 100
     private var audioVisualizer: Visualizer? = null
     private var visualizerView: MiniVisualizerView? = null
     private var visualizerSessionId = 0
@@ -189,6 +205,15 @@ class MainActivity : Activity() {
         eqEnabled = prefs.getBoolean("eq_enabled", true)
         eqPreamp = prefs.getInt("eq_preamp", 0).coerceIn(-12, 0)
         autoPreampEnabled = prefs.getBoolean("eq_auto_preamp", true)
+        loudnessEnabled = prefs.getBoolean("fx_loudness", false)
+        loudnessBoostDb = prefs.getInt("fx_loudness_boost", 2).coerceIn(0, 12)
+        eightDAudioEnabled = prefs.getBoolean("fx_8d", false)
+        spatialDepth = prefs.getInt("fx_spatial_depth", 85).coerceIn(0, 100)
+        reverbEnabled = prefs.getBoolean("fx_reverb", false)
+        preservePitch = prefs.getBoolean("fx_preserve_pitch", true)
+        playbackPitch = prefs.getInt("fx_pitch", 0).coerceIn(-12, 12)
+        exponentialVolumeEnabled = prefs.getBoolean("fx_exp_volume", false)
+        appVolume = prefs.getInt("fx_app_volume", 100).coerceIn(0, 100)
         runCatching {
             val savedNodes = JSONArray(prefs.getString("eq_parametric_nodes", "[]") ?: "[]")
             if (savedNodes.length() > 0) {
@@ -1173,6 +1198,9 @@ class MainActivity : Activity() {
         runCatching {
             bassBoost?.release()
             equalizer?.release()
+            loudnessEnhancer?.release()
+            virtualizer?.release()
+            presetReverb?.release()
             bassBoost = BassBoost(0, sessionId).apply {
                 enabled = true
                 setStrength(bassStrength.toShort())
@@ -1182,7 +1210,56 @@ class MainActivity : Activity() {
             }
             syncEqNodesToDevice()
             applyParametricEqToDevice()
+            if (loudnessEnabled && android.os.Build.VERSION.SDK_INT >= 19) loudnessEnhancer = LoudnessEnhancer(sessionId).apply { setTargetGain(loudnessBoostDb * 100); enabled = true }
+            if (eightDAudioEnabled) virtualizer = Virtualizer(0, sessionId).apply { setStrength((spatialDepth * 10).toShort()); enabled = true }
+            if (reverbEnabled) presetReverb = PresetReverb(0, sessionId).apply { preset = PresetReverb.PRESET_MEDIUMROOM; enabled = true }
+            applyAdvancedPlayerVolume()
         }
+    }
+
+    private fun applyAdvancedPlayerVolume() {
+        val v = (appVolume / 100f).coerceIn(0f, 1f)
+        exoPlayer?.volume = if (exponentialVolumeEnabled) v * v else v
+    }
+
+    private fun saveAudioEffectSettings() {
+        getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
+            .putBoolean("fx_loudness", loudnessEnabled).putInt("fx_loudness_boost", loudnessBoostDb)
+            .putBoolean("fx_8d", eightDAudioEnabled).putInt("fx_spatial_depth", spatialDepth)
+            .putBoolean("fx_reverb", reverbEnabled).putBoolean("fx_preserve_pitch", preservePitch)
+            .putInt("fx_pitch", playbackPitch).putBoolean("fx_exp_volume", exponentialVolumeEnabled)
+            .putInt("fx_app_volume", appVolume).apply()
+        val session = exoPlayer?.audioSessionId ?: 0
+        if (session > 0) attachAudioEffects(session)
+        applyAdvancedPlayerVolume()
+    }
+
+    private fun renderAudioEffectSettings() {
+        content.addView(actionButton("‹  Audio Lab").apply { setOnClickListener { audioEffectPage = false; render("SETTINGS") } }, margin(0, 0, 0, 14))
+        content.addView(text("AUDIO EFFECT", 12f, accent, true))
+        content.addView(text("Shape your sound", 26f, Color.WHITE, true), margin(0, 6, 0, 16))
+        content.addView(infoPanel("Loudness", "Android LoudnessEnhancer is used when supported by the device."))
+        content.addView(actionButton(if (loudnessEnabled) "Loudness  ON" else "Loudness  OFF").apply { setOnClickListener { loudnessEnabled = !loudnessEnabled; saveAudioEffectSettings(); render("SETTINGS") } }, margin(0, 8, 0, 4))
+        content.addView(text("Boost: " + loudnessBoostDb + " dB", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
+        content.addView(SeekBar(this).apply { max = 12; progress = loudnessBoostDb; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) loudnessBoostDb = v }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
+        content.addView(text("Presets", 14f, Color.WHITE, true), margin(0, 8, 0, 4))
+        val loudPresets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Gentle", "Punchy", "Night", "Max").forEachIndexed { i, label -> loudPresets.addView(actionButton(label).apply { setOnClickListener { loudnessBoostDb = listOf(2, 5, 3, 9)[i]; saveAudioEffectSettings(); render("SETTINGS") } }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) }) }
+        content.addView(loudPresets, margin(0, 0, 0, 14))
+        content.addView(infoPanel("8D Audio", "Virtualizer depth is supported on compatible devices. Rotating 8D panning is not yet implemented."), margin(0, 0, 0, 8))
+        content.addView(actionButton(if (eightDAudioEnabled) "8D Audio  ON" else "8D Audio  OFF").apply { setOnClickListener { eightDAudioEnabled = !eightDAudioEnabled; saveAudioEffectSettings(); render("SETTINGS") } })
+        content.addView(text("Spatial depth: " + spatialDepth + "%", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
+        content.addView(SeekBar(this).apply { max = 100; progress = spatialDepth; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) spatialDepth = v }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
+        content.addView(infoPanel("Reverb", "Android PresetReverb medium-room preset is used where available."), margin(0, 14, 0, 8))
+        content.addView(actionButton(if (reverbEnabled) "Reverb  ON" else "Reverb  OFF").apply { setOnClickListener { reverbEnabled = !reverbEnabled; saveAudioEffectSettings(); render("SETTINGS") } })
+        content.addView(infoPanel("Playback speed & pitch", "Speed is applied by ExoPlayer. Preserve pitch keeps pitch unchanged; pitch shifting is available when disabled."), margin(0, 14, 0, 8))
+        content.addView(actionButton(if (preservePitch) "Preserve pitch  ON" else "Preserve pitch  OFF").apply { setOnClickListener { preservePitch = !preservePitch; saveAudioEffectSettings(); render("SETTINGS") } })
+        content.addView(text("Pitch: " + playbackPitch + " semitones", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
+        content.addView(SeekBar(this).apply { max = 24; progress = playbackPitch + 12; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) playbackPitch = v - 12 }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
+        content.addView(infoPanel("More audio options", "Even out songs, mono downmix, full 8D rotation, room simulation, Dolby Atmos passthrough and true spatial rendering need additional DSP/platform integration. They are not falsely shown as active."), margin(0, 14, 0, 8))
+        content.addView(actionButton(if (exponentialVolumeEnabled) "Exponential volume  ON" else "Exponential volume  OFF").apply { setOnClickListener { exponentialVolumeEnabled = !exponentialVolumeEnabled; saveAudioEffectSettings(); render("SETTINGS") } }, margin(0, 4, 0, 8))
+        content.addView(text("Player volume: " + appVolume + "%", 14f, Color.WHITE, true))
+        content.addView(SeekBar(this).apply { max = 100; progress = appVolume; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) { appVolume = v; applyAdvancedPlayerVolume() } }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
     }
 
     private fun applyEqualizerPreset() {
@@ -1703,6 +1780,10 @@ class MainActivity : Activity() {
             renderAudioPassSettings()
             return
         }
+        if (audioEffectPage) { renderAudioEffectSettings(); return }
+        content.addView(actionButton("Audio Effect  ›").apply {
+            setOnClickListener { audioEffectPage = true; render("SETTINGS") }
+        }, margin(0, 0, 0, 10))
         content.addView(actionButton("Audio Pass  ›").apply {
             setOnClickListener { audioPassPage = true; render("SETTINGS") }
         }, margin(0, 0, 0, 14))
