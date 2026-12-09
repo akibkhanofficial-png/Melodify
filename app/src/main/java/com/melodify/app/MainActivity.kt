@@ -1796,7 +1796,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(5) })
         }
         card.addView(filterRow, margin(0, 16, 0, 8))
-        card.addView(text("This Android audio effect supports Peak gain bands only. Shelf filters and Q control need a compatible parametric DSP engine.", 11f, muted), margin(0, 0, 0, 10))
+        card.addView(text("This Android audio effect supports Peak gain bands only. Shelf filters and Q control need a compatible parametric DSP engine.", 11f, muted, false), margin(0, 0, 0, 10))
         fun addNodeSlider(title: String, valueText: String, max: Int, progress: Int, update: (Int) -> Unit) {
             card.addView(text("$title                                      $valueText", 13f, Color.WHITE, true), margin(0, 10, 0, 3))
             card.addView(SeekBar(this).apply {
@@ -1810,7 +1810,7 @@ class MainActivity : Activity() {
         }
         addNodeSlider("GAIN", "${"%.1f".format(node.gain)} dB", 240, ((node.gain + 12f) * 10).toInt()) { node.gain = it / 10f - 12f }
         addNodeSlider("FREQUENCY", "${node.frequency} Hz", 1998, node.frequency - 20) { node.frequency = it + 20 }
-        card.addView(text("Q  •  Not supported by this device's Android Equalizer", 12f, muted), margin(0, 10, 0, 3))
+        card.addView(text("Q  •  Not supported by this device's Android Equalizer", 12f, muted, false), margin(0, 10, 0, 3))
         card.addView(actionButton("Remove node").apply {
             setTextColor(0xFFFF807A.toInt())
             setOnClickListener {
