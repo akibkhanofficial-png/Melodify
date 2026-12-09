@@ -1128,10 +1128,11 @@ class MainActivity : Activity() {
             val bands = eq.numberOfBands.toInt()
             val range = eq.bandLevelRange
             val levels = when (eqPreset) {
-                "Bass" -> listOf(6, 5, 3, 1, 0)
-                "Treble" -> listOf(0, 1, 3, 5, 6)
-                "Vocal" -> listOf(0, 3, 5, 4, 1)
-                "Balanced" -> listOf(2, 2, 2, 2, 2)
+                "Bass", "Bass Booster" -> listOf(6, 5, 3, 1, 0)
+                "Bass Reducer" -> listOf(-5, -4, -2, 0, 0)
+                "Treble", "Bright" -> listOf(0, 1, 3, 5, 6)
+                "Vocal", "Vocal Clarity" -> listOf(0, 3, 5, 4, 1)
+                "Balanced", "Acoustic" -> listOf(2, 2, 2, 2, 2)
                 "Custom" -> customEqLevels.toList()
                 else -> listOf(0, 0, 0, 0, 0)
             }
