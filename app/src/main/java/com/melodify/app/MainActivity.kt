@@ -1140,7 +1140,7 @@ class MainActivity : Activity() {
             equalizer = Equalizer(0, sessionId).apply {
                 enabled = eqEnabled
             }
-            applyEqualizerPreset()
+            if (eqNodes.isNotEmpty()) applyParametricEqToDevice() else applyEqualizerPreset()
         }
     }
 
