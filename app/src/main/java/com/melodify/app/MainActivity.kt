@@ -1255,7 +1255,7 @@ class MainActivity : Activity() {
         // Downmix decoded PCM to one channel, or preserve the original channel layout.
         for (channels in 1..6) {
             val matrix = if (monoAudioEnabled) {
-                ChannelMixingMatrix.createForConstantPower(channels, 1)
+                ChannelMixingMatrix(channels, 1, FloatArray(channels) { 1f / kotlin.math.sqrt(channels.toFloat()) })
             } else if (channels == 1) {
                 ChannelMixingMatrix(1, 1, floatArrayOf(1f))
             } else {
