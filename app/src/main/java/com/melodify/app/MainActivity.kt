@@ -1829,11 +1829,11 @@ class MainActivity : Activity() {
                 val y = bottom - ((response.coerceIn(-12.0,12.0)+12.0)/24.0).toFloat()*(bottom-top)
                 if(step==0) path.moveTo(x,y) else path.lineTo(x,y)
             }
-            paint.color = 0xFFFFFFFF.toInt(); paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2.5f).toFloat(); canvas.drawPath(path,paint); paint.style=Paint.Style.FILL
+            paint.color = 0xFFFFFFFF.toInt(); paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(3).toFloat(); canvas.drawPath(path,paint); paint.style=Paint.Style.FILL
             eqNodes.forEachIndexed { i,node ->
                 val x=xFor(node.frequency,left,right); val y=bottom-(node.gain.coerceIn(-12f,12f)+12f)/24f*(bottom-top)
                 paint.color=if(i==selectedEqNode) 0xFFFF80A8.toInt() else intArrayOf(0xFFFF80A8.toInt(),0xFFFFAA69.toInt(),0xFFF4D45D.toInt(),0xFF83D88C.toInt(),0xFF5AD3C2.toInt(),0xFF65B8F2.toInt(),0xFF8297F7.toInt(),0xFFB58AF2.toInt(),0xFFD47BE8.toInt(),0xFFF16D73.toInt())[i%10]
-                canvas.drawCircle(x,y,dp(if(i==selectedEqNode) 10f else 7f).toFloat(),paint)
+                canvas.drawCircle(x,y,dp(if(i==selectedEqNode) 10 else 7).toFloat(),paint)
                 paint.color=Color.BLACK; canvas.drawCircle(x,y,dp(3).toFloat(),paint)
             }
         }
