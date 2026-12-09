@@ -1140,7 +1140,8 @@ class MainActivity : Activity() {
             equalizer = Equalizer(0, sessionId).apply {
                 enabled = eqEnabled
             }
-            if (eqNodes.isNotEmpty()) applyParametricEqToDevice() else applyEqualizerPreset()
+            syncEqNodesToDevice()
+            applyParametricEqToDevice()
         }
     }
 
@@ -1601,17 +1602,40 @@ class MainActivity : Activity() {
         applyParametricEqToDevice()
     }
 
+    private fun syncEqNodesToDevice() {
+        val eq = equalizer ?: return
+        runCatching {
+            val count = eq.numberOfBands.toInt().coerceIn(1, 32)
+            val range = eq.bandLevelRange
+            val oldNodes = eqNodes.toList()
+            val detected = (0 until count).map { index ->
+                val hz = (eq.getCenterFreq(index.toShort()).toInt() / 1000).coerceAtLeast(20)
+                val existing = oldNodes.minByOrNull { kotlin.math.abs(kotlin.math.ln(it.frequency.toDouble() / hz.toDouble())) }
+                EqNode(
+                    frequency = hz,
+                    gain = (existing?.gain ?: 0f).coerceIn(range[0] / 100f, range[1] / 100f),
+                    q = existing?.q ?: 1.4f,
+                    filter = "Peak",
+                    enabled = existing?.enabled ?: true
+                )
+            }
+            eqNodes.clear()
+            eqNodes.addAll(detected)
+            selectedEqNode = selectedEqNode.coerceIn(0, eqNodes.lastIndex)
+            saveEqNodes()
+        }.onFailure {
+            Toast.makeText(this, "This device's equalizer is not available.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun applyParametricEqToDevice() {
         val eq = equalizer ?: return
         runCatching {
-            val bandCount = eq.numberOfBands.toInt()
+            val bandCount = eq.numberOfBands.toInt().coerceAtMost(eqNodes.size)
             val range = eq.bandLevelRange
             for (band in 0 until bandCount) {
-                val centerHz = eq.getCenterFreq(band.toShort()).toInt().coerceAtLeast(1)
-                val nearest = eqNodes.filter { it.enabled }.minByOrNull {
-                    kotlin.math.abs(kotlin.math.ln(it.frequency.toDouble() / centerHz.toDouble()))
-                }
-                val db = nearest?.gain ?: 0f
+                val node = eqNodes.getOrNull(band)
+                val db = if (node != null && node.enabled) node.gain else 0f
                 val level = (db * 100f).toInt().coerceIn(range[0].toInt(), range[1].toInt())
                 eq.setBandLevel(band.toShort(), level.toShort())
             }
@@ -1764,12 +1788,15 @@ class MainActivity : Activity() {
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Low shelf", "Peak", "High shelf").forEach { type ->
             filterRow.addView(actionButton(type).apply {
+                isEnabled = type == "Peak"
+                alpha = if (isEnabled) 1f else 0.38f
                 background = rounded(if(node.filter.equals(type, true)) Color.LTGRAY else Color.BLACK, 12)
                 setTextColor(Color.WHITE)
                 setOnClickListener { node.filter = type; saveEqNodes(); render("SETTINGS") }
             }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(5) })
         }
-        card.addView(filterRow, margin(0, 16, 0, 18))
+        card.addView(filterRow, margin(0, 16, 0, 8))
+        card.addView(text("This Android audio effect supports Peak gain bands only. Shelf filters and Q control need a compatible parametric DSP engine.", 11f, muted), margin(0, 0, 0, 10))
         fun addNodeSlider(title: String, valueText: String, max: Int, progress: Int, update: (Int) -> Unit) {
             card.addView(text("$title                                      $valueText", 13f, Color.WHITE, true), margin(0, 10, 0, 3))
             card.addView(SeekBar(this).apply {
@@ -1783,7 +1810,7 @@ class MainActivity : Activity() {
         }
         addNodeSlider("GAIN", "${"%.1f".format(node.gain)} dB", 240, ((node.gain + 12f) * 10).toInt()) { node.gain = it / 10f - 12f }
         addNodeSlider("FREQUENCY", "${node.frequency} Hz", 1998, node.frequency - 20) { node.frequency = it + 20 }
-        addNodeSlider("Q", "${"%.2f".format(node.q)}", 99, ((node.q - 0.1f) * 10).toInt()) { node.q = it / 10f + 0.1f }
+        card.addView(text("Q  •  Not supported by this device's Android Equalizer", 12f, muted), margin(0, 10, 0, 3))
         card.addView(actionButton("Remove node").apply {
             setTextColor(0xFFFF807A.toInt())
             setOnClickListener {
