@@ -99,6 +99,10 @@ class MainActivity : Activity() {
     private var openNowPlayingOnLaunch = false
     private var searchFilter = "All"
     private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
+    private var eqEnabled = true
+    private var eqEditorTab = "Graph"
+    private var eqPreamp = 0
+    private var autoPreampEnabled = true
     private val progressUpdater = object : Runnable {
         override fun run() {
             val player = exoPlayer
@@ -137,6 +141,9 @@ class MainActivity : Activity() {
         lyricsServiceEnabled = prefs.getBoolean("integration_lrclib", true)
         pauseOnHeadphoneDisconnect = prefs.getBoolean("device_pause_on_unplug", true)
         customEqLevels = (prefs.getString("eq_custom_levels", "0,0,0,0,0") ?: "0,0,0,0,0").split(",").mapNotNull { it.toIntOrNull() }.take(5).let { (it + List(5 - it.size) { 0 }).toIntArray() }
+        eqEnabled = prefs.getBoolean("eq_enabled", true)
+        eqPreamp = prefs.getInt("eq_preamp", 0).coerceIn(-12, 12)
+        autoPreampEnabled = prefs.getBoolean("eq_auto_preamp", true)
 
         // Reconnect the Activity UI to playback that is still owned by the foreground service.
         PlaybackNotificationService.sharedPlayer?.let { shared ->
@@ -1109,7 +1116,7 @@ class MainActivity : Activity() {
                 setStrength(bassStrength.toShort())
             }
             equalizer = Equalizer(0, sessionId).apply {
-                enabled = true
+                enabled = eqEnabled
             }
             applyEqualizerPreset()
         }
@@ -1559,43 +1566,215 @@ class MainActivity : Activity() {
     }
 
     private fun renderAudioLabSettings() {
-        content.addView(infoPanel("Sound controls", "Tune bass and equalizer. Changes are saved on this device."))
-        content.addView(text("BASS BOOST  •  $bassStrength / 700", 12f, accent, true), margin(0, 18, 0, 4))
-        val bassControl = SeekBar(this).apply {
-            max = 700
-            progress = bassStrength
-            progressTintList = android.content.res.ColorStateList.valueOf(accent)
-            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+        val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
+        content.addView(infoPanel("Audio Lab", "Fine-tune your sound. Equalizer settings are saved on this device."))
+
+        val switchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(panel, 18)
+            setPadding(dp(16), dp(12), dp(12), dp(12))
+        }
+        switchRow.addView(text("Equalizer", 17f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+        switchRow.addView(actionButton(if (eqEnabled) "ON" else "OFF").apply {
+            setOnClickListener {
+                eqEnabled = !eqEnabled
+                prefs.edit().putBoolean("eq_enabled", eqEnabled).apply()
+                runCatching { equalizer?.enabled = eqEnabled }
+                render("SETTINGS")
+            }
+        }, LinearLayout.LayoutParams(dp(76), dp(44)))
+        content.addView(switchRow, margin(0, 14, 0, 12))
+
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(panel, 24)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        listOf("Graph", "Bands", "AutoEQ").forEach { tab ->
+            tabs.addView(actionButton(if (eqEditorTab == tab) "●  $tab" else tab).apply {
+                background = rounded(if (eqEditorTab == tab) accent else panel, 22)
+                setOnClickListener { eqEditorTab = tab; render("SETTINGS") }
+            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(4) })
+        }
+        content.addView(tabs, margin(0, 0, 0, 18))
+
+        content.addView(text("PRESETS", 12f, muted, true), margin(0, 0, 0, 8))
+        val presets = listOf("Flat", "Acoustic", "Bass Booster", "Bass Reducer", "Vocal", "Treble")
+        val presetRows = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        presets.forEach { preset ->
+            presetRows.addView(actionButton(if (eqPreset == preset) "✓ $preset" else preset).apply {
+                setOnClickListener {
+                    eqPreset = preset
+                    customEqLevels = when (preset) {
+                        "Bass Booster" -> intArrayOf(6, 5, 2, 0, 0)
+                        "Bass Reducer" -> intArrayOf(-5, -4, -2, 0, 0)
+                        "Acoustic" -> intArrayOf(2, 1, 2, 3, 2)
+                        "Vocal" -> intArrayOf(-1, 1, 4, 4, 1)
+                        "Treble" -> intArrayOf(0, 1, 2, 4, 5)
+                        else -> intArrayOf(0, 0, 0, 0, 0)
+                    }
+                    applyEqualizerPreset()
+                    prefs.edit().putString("eq_preset", eqPreset)
+                        .putString("eq_custom_levels", customEqLevels.joinToString(",")).apply()
+                    render("SETTINGS")
+                }
+            }, LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(7) })
+        }
+        content.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(presetRows)
+        }, margin(0, 0, 0, 18))
+
+        when (eqEditorTab) {
+            "Graph" -> {
+                content.addView(text("GRAPH EDITOR", 12f, muted, true), margin(0, 0, 0, 8))
+                content.addView(infoPanel("Frequency response", "Five editable frequency bands. Drag a point vertically or select a band below to adjust its gain. The available Android audio effect exposes five device-defined bands."), margin(0, 0, 0, 8))
+                content.addView(EqGraphView(this), LinearLayout.LayoutParams(-1, dp(230)))
+                renderEqBandControls()
+            }
+            "Bands" -> {
+                content.addView(text("BAND CONTROLS", 12f, muted, true), margin(0, 0, 0, 8))
+                renderEqBandControls()
+            }
+            "AutoEQ" -> {
+                content.addView(infoPanel("AutoEQ profiles", "Choose a built-in listening profile. Automatic headphone-model matching is not connected yet."))
+                listOf("Balanced", "Bass Booster", "Vocal Clarity", "Bright").forEach { profile ->
+                    content.addView(actionButton(if (eqPreset == profile) "✓  $profile" else profile).apply {
+                        setOnClickListener {
+                            eqPreset = profile
+                            customEqLevels = when (profile) {
+                                "Bass Booster" -> intArrayOf(6, 5, 2, 0, 0)
+                                "Vocal Clarity" -> intArrayOf(-1, 1, 4, 4, 1)
+                                "Bright" -> intArrayOf(0, 1, 2, 4, 5)
+                                else -> intArrayOf(0, 0, 0, 0, 0)
+                            }
+                            applyEqualizerPreset()
+                            prefs.edit().putString("eq_preset", eqPreset).putString("eq_custom_levels", customEqLevels.joinToString(",")).apply()
+                            render("SETTINGS")
+                        }
+                    }, margin(0, 7, 0, 0))
+                }
+            }
+        }
+
+        content.addView(text("OUTPUT", 12f, muted, true), margin(0, 22, 0, 8))
+        content.addView(text("Preamp  •  ${eqPreamp} dB", 14f, Color.WHITE, true))
+        content.addView(SeekBar(this).apply {
+            max = 24
+            progress = eqPreamp + 12
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        bassStrength = value
-                        bassBoost?.setStrength(value.toShort())
-                    }
+                    if (fromUser) { eqPreamp = value - 12; (parent as? LinearLayout)?.let { } }
                 }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onStopTrackingTouch(bar: SeekBar?) {
-                    getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("bass_strength", bassStrength).apply()
-                    render("SETTINGS")
+                    prefs.edit().putInt("eq_preamp", eqPreamp).apply()
+                    Toast.makeText(this@MainActivity, "Preamp saved. Output gain control depends on the active audio path.", Toast.LENGTH_SHORT).show()
                 }
             })
+        }, LinearLayout.LayoutParams(-1, dp(42)))
+        content.addView(actionButton(if (autoPreampEnabled) "Auto preamp: ON" else "Auto preamp: OFF").apply {
+            setOnClickListener {
+                autoPreampEnabled = !autoPreampEnabled
+                prefs.edit().putBoolean("eq_auto_preamp", autoPreampEnabled).apply()
+                render("SETTINGS")
+            }
+        }, margin(0, 8, 0, 0))
+        content.addView(actionButton("Reset equalizer").apply {
+            setOnClickListener {
+                customEqLevels = intArrayOf(0, 0, 0, 0, 0)
+                eqPreset = "Flat"
+                eqPreamp = 0
+                applyEqualizerPreset()
+                prefs.edit().putString("eq_preset", "Flat").putString("eq_custom_levels", "0,0,0,0,0").putInt("eq_preamp", 0).apply()
+                render("SETTINGS")
+            }
+        }, margin(0, 10, 0, 0))
+    }
+
+    private fun renderEqBandControls() {
+        val names = arrayOf("Band 1 · Low", "Band 2 · Low-mid", "Band 3 · Mid", "Band 4 · High-mid", "Band 5 · High")
+        names.forEachIndexed { index, name ->
+            val label = text("$name  ${customEqLevels[index]} dB", 13f, Color.WHITE, true)
+            content.addView(label, margin(0, 9, 0, 2))
+            content.addView(SeekBar(this).apply {
+                max = 24
+                progress = customEqLevels[index] + 12
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            customEqLevels[index] = value - 12
+                            label.text = "$name  ${customEqLevels[index]} dB"
+                            eqPreset = "Custom"
+                            applyEqualizerPreset()
+                        }
+                    }
+                    override fun onStartTrackingTouch(bar: SeekBar?) {}
+                    override fun onStopTrackingTouch(bar: SeekBar?) {
+                        getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
+                            .putString("eq_preset", "Custom")
+                            .putString("eq_custom_levels", customEqLevels.joinToString(",")).apply()
+                    }
+                })
+            }, LinearLayout.LayoutParams(-1, dp(40)))
         }
-        content.addView(bassControl, LinearLayout.LayoutParams(-1, dp(42)))
-        content.addView(text("EQUALIZER PRESET", 12f, accent, true), margin(0, 12, 0, 8))
-        val eqRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Flat", "Bass", "Vocal", "Treble", "Balanced").forEach { preset ->
-            eqRow.addView(actionButton(if (eqPreset == preset) "✓ $preset" else preset).apply {
-                setOnClickListener {
-                    eqPreset = preset
-                    applyEqualizerPreset()
-                    getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putString("eq_preset", eqPreset).apply()
-                    render("SETTINGS")
-                }
-            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+    }
+
+    private inner class EqGraphView(context: android.content.Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val pointsX = floatArrayOf(0.08f, 0.27f, 0.50f, 0.73f, 0.92f)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val left = dp(24).toFloat(); val right = width - dp(18).toFloat()
+            val top = dp(16).toFloat(); val bottom = height - dp(22).toFloat()
+            paint.color = if (lightTheme) 0xFFD5D0DF.toInt() else 0xFF41414B.toInt()
+            paint.strokeWidth = dp(1).toFloat()
+            for (i in 0..4) {
+                val y = top + (bottom - top) * i / 4f
+                canvas.drawLine(left, y, right, y, paint)
+            }
+            val path = Path()
+            for (i in pointsX.indices) {
+                val x = left + (right - left) * pointsX[i]
+                val y = bottom - (customEqLevels[i].coerceIn(-12, 12) + 12) / 24f * (bottom - top)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            paint.color = accent; paint.strokeWidth = dp(3).toFloat(); paint.style = Paint.Style.STROKE
+            canvas.drawPath(path, paint)
+            paint.style = Paint.Style.FILL
+            for (i in pointsX.indices) {
+                val x = left + (right - left) * pointsX[i]
+                val y = bottom - (customEqLevels[i].coerceIn(-12, 12) + 12) / 24f * (bottom - top)
+                paint.color = accent
+                canvas.drawCircle(x, y, dp(7).toFloat(), paint)
+            }
+            paint.color = muted; paint.textSize = sp(10f)
+            canvas.drawText("+12", dp(2).toFloat(), top + dp(4), paint)
+            canvas.drawText("0", dp(8).toFloat(), (top + bottom) / 2f, paint)
+            canvas.drawText("-12", 0f, bottom, paint)
         }
-        content.addView(eqRow)
-        content.addView(actionButton("Custom 5-band equalizer").apply { setOnClickListener { showCustomEqualizer() } }, margin(0, 8, 0, 0))
-        content.addView(infoPanel("Output level", "Melodify keeps normal player output. Bass and EQ are optional tone effects."), margin(0, 16, 0, 0))
+        override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+            if (!eqEnabled) return false
+            val left = dp(24).toFloat(); val right = width - dp(18).toFloat()
+            if (event.action == android.view.MotionEvent.ACTION_DOWN || event.action == android.view.MotionEvent.ACTION_MOVE) {
+                val nearest = pointsX.indices.minByOrNull { kotlin.math.abs(event.x - (left + (right-left)*pointsX[it])) } ?: 0
+                val top = dp(16).toFloat(); val bottom = height - dp(22).toFloat()
+                val normalized = ((bottom - event.y) / (bottom - top)).coerceIn(0f, 1f)
+                customEqLevels[nearest] = (normalized * 24 - 12).toInt()
+                eqPreset = "Custom"
+                applyEqualizerPreset()
+                invalidate()
+                return true
+            }
+            if (event.action == android.view.MotionEvent.ACTION_UP) {
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putString("eq_preset", "Custom")
+                    .putString("eq_custom_levels", customEqLevels.joinToString(",")).apply()
+                return true
+            }
+            return true
+        }
+        private fun sp(value: Float) = value * resources.displayMetrics.scaledDensity
     }
 
     private fun renderPlaybackSettings() {
