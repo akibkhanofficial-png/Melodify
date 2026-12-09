@@ -232,7 +232,7 @@ class MainActivity : Activity() {
         PlaybackNotificationService.sharedPlayer?.let { shared ->
             if (shared.mediaItemCount > 0) {
                 exoPlayer = shared
-                shared.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, if (preservePitch) 1f else kotlin.math.pow(2.0, playbackPitch / 12.0).toFloat()))
+                shared.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, if (preservePitch) 1f else Math.pow(2.0, playbackPitch / 12.0).toFloat()))
                 currentStreamUrl = shared.currentMediaItem?.localConfiguration?.uri?.toString()
                 currentTrackTitle = PlaybackNotificationService.trackTitle
                 currentArtworkUrl = PlaybackNotificationService.trackArtworkUrl
@@ -1077,7 +1077,7 @@ class MainActivity : Activity() {
         // Let ExoPlayer request/release audio focus and pause or duck appropriately.
         created.setAudioAttributes(musicAudioAttributes, true)
         created.setHandleAudioBecomingNoisy(pauseOnHeadphoneDisconnect)
-        created.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, if (preservePitch) 1f else kotlin.math.pow(2.0, playbackPitch / 12.0).toFloat()))
+        created.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, if (preservePitch) 1f else Math.pow(2.0, playbackPitch / 12.0).toFloat()))
         created.setPauseAtEndOfMediaItems(!gaplessEnabled)
         created.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -1218,7 +1218,7 @@ class MainActivity : Activity() {
     }
 
     private fun applyPlaybackParameters() {
-        val pitch = if (preservePitch) 1f else kotlin.math.pow(2.0, playbackPitch / 12.0).toFloat()
+        val pitch = if (preservePitch) 1f else Math.pow(2.0, playbackPitch / 12.0).toFloat()
         exoPlayer?.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, pitch))
     }
 
