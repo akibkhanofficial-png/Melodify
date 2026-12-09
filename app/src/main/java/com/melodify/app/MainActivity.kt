@@ -1897,45 +1897,77 @@ class MainActivity : Activity() {
     }
 
     private fun renderAudioPassSettings() {
-        content.addView(actionButton("‹  Back to Equalizer").apply {
+        content.addView(actionButton("‹  Back to Audio Lab").apply {
             setOnClickListener { audioPassPage = false; render("SETTINGS") }
         }, margin(0, 0, 0, 14))
         content.addView(text("AUDIO PASS", 13f, accent, true))
         content.addView(text("Hi-Res Audio Output", 25f, Color.WHITE, true), margin(0, 6, 0, 18))
+
         val audioManager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
-        val devices = runCatching { audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).toList() }.getOrDefault(emptyList())
-        val connected = devices.any { device ->
-            device.type == android.media.AudioDeviceInfo.TYPE_USB_DEVICE ||
-            device.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET ||
-            device.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-            device.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
+        val outputs = runCatching {
+            audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).filter { it.isSink }
+        }.getOrDefault(emptyList())
+        val usbDac = outputs.firstOrNull {
+            it.type == android.media.AudioDeviceInfo.TYPE_USB_DEVICE ||
+            it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
         }
-        val output = devices.firstOrNull { it.isSink }
-        val rate = output?.sampleRates?.firstOrNull()?.toString() ?: "48000"
-        content.addView(infoPanel("STATUS", if (connected) "Connected · Compatible audio output detected" else "Not connected\nPlug in some USB DAC / connect your headphones."))
-        content.addView(text("ANDROID MIXER", 12f, muted, true), margin(0, 20, 0, 8))
-        content.addView(text(if (connected) "${rate} Hz" else "48 kHz", 30f, Color.WHITE, true), margin(0, 0, 0, 16))
-        content.addView(text("OPTIONS", 12f, muted, true), margin(0, 0, 0, 8))
-        fun option(label: String, key: String, defaultValue: Boolean, detail: String) {
+        val wired = outputs.firstOrNull {
+            it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+            it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
+        }
+        val activeCandidate = usbDac ?: wired ?: outputs.firstOrNull()
+        val rates = activeCandidate?.sampleRates?.filter { it > 0 }?.distinct()?.sorted().orEmpty()
+        val encodings = activeCandidate?.encodings?.toSet().orEmpty()
+        val supportsPcm32 = android.media.AudioFormat.ENCODING_PCM_32BIT in encodings ||
+            android.media.AudioFormat.ENCODING_PCM_FLOAT in encodings
+        val rateText = if (rates.isNotEmpty()) rates.joinToString(" / ") { "${it / 1000} kHz" } else "Not reported by Android"
+        val deviceText = when {
+            usbDac != null -> "USB audio device detected"
+            wired != null -> "Wired headphones detected · DAC capability not confirmed"
+            else -> "Not connected\nPlug in a USB DAC / connect your headphones."
+        }
+        content.addView(infoPanel("STATUS", deviceText))
+        content.addView(text("OUTPUT CAPABILITIES", 12f, muted, true), margin(0, 20, 0, 8))
+        content.addView(infoPanel("Reported sample rates", rateText), margin(0, 0, 0, 8))
+        content.addView(infoPanel("32-bit PCM support", if (supportsPcm32) "Device reports PCM 32-bit / float support" else "Not reported by the connected output"), margin(0, 0, 0, 8))
+        content.addView(text("OPTIONS", 12f, muted, true), margin(0, 18, 0, 8))
+
+        fun option(label: String, key: String, defaultValue: Boolean, detail: String, supported: Boolean) {
             val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
-            val enabled = prefs.getBoolean(key, defaultValue)
-            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(panel, 16); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            val enabled = prefs.getBoolean(key, defaultValue) && supported
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(panel, 16)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                alpha = if (supported) 1f else 0.55f
+            }
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             line.addView(text(label, 15f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
             line.addView(android.widget.Switch(this).apply {
                 isChecked = enabled
-                setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+                isEnabled = supported
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.edit().putBoolean(key, checked).apply()
+                }
             })
             row.addView(line)
             row.addView(text(detail, 11f, muted, false), margin(0, 5, 0, 0))
             content.addView(row, margin(0, 6, 0, 0))
         }
-        option("Use the DAC when connected", "pass_use_dac", true, "Prefer a connected external USB DAC when Android makes it available.")
-        option("Hi-res output (32-bit)", "pass_hires_32", false, "Actual format depends on Android, DAC and player support.")
-        option("Exclusive mode", "pass_exclusive", false, "Exclusive output is not available through the current shared Android audio path.")
-        option("Melodify own Hi-Fi resampler", "pass_hifi_resampler", false, "Preference saved; dedicated high-quality resampling is not active yet.")
-        option("Bit-perfect passthrough", "pass_bitperfect", false, "Requires a compatible exclusive USB audio path; not active in the current player.")
-        content.addView(infoPanel("Compatibility", "Android may continue using its shared mixer. Unsupported DAC, exclusive, 32-bit or bit-perfect modes will not be forced on devices that cannot provide them."), margin(0, 14, 0, 0))
+
+        // Android routes media automatically. The switch records the user's preference;
+        // it cannot force a route outside the platform's audio policy.
+        option("Use USB DAC when connected", "pass_use_dac", true,
+            if (usbDac != null) "USB output detected. Android manages the actual media route." else "Available when a USB audio device is connected.", usbDac != null)
+        option("Hi-res output (32-bit)", "pass_hires_32", false,
+            if (supportsPcm32) "Output reports 32-bit capability, but the current ExoPlayer sink does not request 32-bit output." else "Disabled: connected output does not report 32-bit PCM support.", false)
+        option("Exclusive mode", "pass_exclusive", false,
+            "Disabled: this player uses Android's shared ExoPlayer audio output; exclusive USB output is not implemented.", false)
+        option("Melodify own Hi-Fi resampler", "pass_hifi_resampler", false,
+            "Disabled until a dedicated resampling audio processor is integrated into the playback pipeline.", false)
+        option("Bit-perfect passthrough", "pass_bitperfect", false,
+            "Disabled: shared Android mixer processing prevents a bit-perfect guarantee.", false)
+        content.addView(infoPanel("Current playback path", "Melodify currently plays through ExoPlayer and Android's shared audio path. This page reports device capabilities; it does not claim that unsupported hi-res, exclusive or bit-perfect modes are active."), margin(0, 14, 0, 0))
     }
 
     private fun renderPlaybackSettings() {
