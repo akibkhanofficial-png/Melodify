@@ -232,7 +232,7 @@ class MainActivity : Activity() {
         PlaybackNotificationService.sharedPlayer?.let { shared ->
             if (shared.mediaItemCount > 0) {
                 exoPlayer = shared
-                shared.setPlaybackSpeed(playbackSpeed)
+                shared.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, if (preservePitch) 1f else kotlin.math.pow(2.0, playbackPitch / 12.0).toFloat()))
                 currentStreamUrl = shared.currentMediaItem?.localConfiguration?.uri?.toString()
                 currentTrackTitle = PlaybackNotificationService.trackTitle
                 currentArtworkUrl = PlaybackNotificationService.trackArtworkUrl
@@ -1077,7 +1077,7 @@ class MainActivity : Activity() {
         // Let ExoPlayer request/release audio focus and pause or duck appropriately.
         created.setAudioAttributes(musicAudioAttributes, true)
         created.setHandleAudioBecomingNoisy(pauseOnHeadphoneDisconnect)
-        created.setPlaybackSpeed(playbackSpeed)
+        created.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, if (preservePitch) 1f else kotlin.math.pow(2.0, playbackPitch / 12.0).toFloat()))
         created.setPauseAtEndOfMediaItems(!gaplessEnabled)
         created.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -1215,6 +1215,11 @@ class MainActivity : Activity() {
             if (reverbEnabled) presetReverb = PresetReverb(0, sessionId).apply { preset = PresetReverb.PRESET_MEDIUMROOM; enabled = true }
             applyAdvancedPlayerVolume()
         }
+    }
+
+    private fun applyPlaybackParameters() {
+        val pitch = if (preservePitch) 1f else kotlin.math.pow(2.0, playbackPitch / 12.0).toFloat()
+        exoPlayer?.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, pitch))
     }
 
     private fun applyAdvancedPlayerVolume() {
@@ -2405,7 +2410,7 @@ class MainActivity : Activity() {
             .setTitle("Playback speed")
             .setSingleChoiceItems(labels, selected) { dialog, which ->
                 playbackSpeed = speeds[which]
-                exoPlayer?.setPlaybackSpeed(playbackSpeed)
+                applyPlaybackParameters()
                 getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putFloat("playback_speed", playbackSpeed).apply()
                 dialog.dismiss()
                 render("NOW_PLAYING")
