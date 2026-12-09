@@ -43,6 +43,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.common.audio.ChannelMixingAudioProcessor
+import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.exoplayer.ExoPlayer
 import org.json.JSONObject
 import org.json.JSONArray
@@ -102,6 +105,8 @@ class MainActivity : Activity() {
     private var preservePitch = true
     private var exponentialVolumeEnabled = false
     private var appVolume = 100
+    private var monoAudioEnabled = false
+    private val monoChannelMixer = ChannelMixingAudioProcessor()
     private var audioVisualizer: Visualizer? = null
     private var visualizerView: MiniVisualizerView? = null
     private var visualizerSessionId = 0
@@ -220,6 +225,7 @@ class MainActivity : Activity() {
         playbackPitch = prefs.getInt("fx_pitch", 0).coerceIn(-12, 12)
         exponentialVolumeEnabled = prefs.getBoolean("fx_exp_volume", false)
         appVolume = prefs.getInt("fx_app_volume", 100).coerceIn(0, 100)
+        monoAudioEnabled = prefs.getBoolean("fx_mono_audio", false)
         runCatching {
             val savedNodes = JSONArray(prefs.getString("eq_parametric_nodes", "[]") ?: "[]")
             if (savedNodes.length() > 0) {
@@ -1074,7 +1080,19 @@ class MainActivity : Activity() {
         val passPrefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
         val enableFloatOutput = passPrefs.getBoolean("pass_hires_32", false) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP
-        val renderersFactory = DefaultRenderersFactory(this).setEnableAudioFloatOutput(enableFloatOutput)
+        configureMonoChannelMixer()
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: android.content.Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean
+            ): androidx.media3.exoplayer.audio.AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput && !monoAudioEnabled)
+                    .setAudioProcessors(arrayOf(monoChannelMixer))
+                    .build()
+            }
+        }
         val created = ExoPlayer.Builder(this, renderersFactory).build()
         val musicAudioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -1233,6 +1251,22 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun configureMonoChannelMixer() {
+        // Downmix decoded PCM to one channel, or preserve the original channel layout.
+        for (channels in 1..6) {
+            val matrix = if (monoAudioEnabled) {
+                ChannelMixingMatrix.createForConstantPower(channels, 1)
+            } else if (channels == 1) {
+                ChannelMixingMatrix(1, 1, floatArrayOf(1f))
+            } else {
+                val coefficients = FloatArray(channels * channels)
+                for (i in 0 until channels) coefficients[i * channels + i] = 1f
+                ChannelMixingMatrix(channels, channels, coefficients)
+            }
+            monoChannelMixer.putChannelMixingMatrix(matrix)
+        }
+    }
+
     private fun applyPlaybackParameters() {
         val pitch = if (preservePitch) 1f else Math.pow(2.0, playbackPitch / 12.0).toFloat()
         exoPlayer?.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, pitch))
@@ -1250,7 +1284,8 @@ class MainActivity : Activity() {
             .putBoolean("fx_reverb", reverbEnabled).putInt("fx_room_reverb", roomReverb)
             .putInt("fx_8d_speed", eightDSpeed).putBoolean("fx_preserve_pitch", preservePitch)
             .putInt("fx_pitch", playbackPitch).putBoolean("fx_exp_volume", exponentialVolumeEnabled)
-            .putInt("fx_app_volume", appVolume).apply()
+            .putInt("fx_app_volume", appVolume)
+            .putBoolean("fx_mono_audio", monoAudioEnabled).apply()
         val session = exoPlayer?.audioSessionId ?: 0
         if (session > 0) attachAudioEffects(session)
         applyAdvancedPlayerVolume()
@@ -1260,6 +1295,16 @@ class MainActivity : Activity() {
         content.addView(actionButton("‹  Audio Lab").apply { setOnClickListener { audioEffectPage = false; render("SETTINGS") } }, margin(0, 0, 0, 14))
         content.addView(text("AUDIO EFFECT", 12f, accent, true))
         content.addView(text("Shape your sound", 26f, Color.WHITE, true), margin(0, 6, 0, 16))
+        content.addView(infoPanel("Mono Audio", "Mixes decoded multi-channel PCM into a single mono channel in the player audio pipeline. 32-bit float output is disabled while mono processing is active."), margin(0, 0, 0, 8))
+        content.addView(actionButton(if (monoAudioEnabled) "Mono Audio  ON" else "Mono Audio  OFF").apply {
+            setOnClickListener {
+                monoAudioEnabled = !monoAudioEnabled
+                saveAudioEffectSettings()
+                configureMonoChannelMixer()
+                Toast.makeText(this@MainActivity, "Mono Audio applies when the next track starts.", Toast.LENGTH_LONG).show()
+                render("SETTINGS")
+            }
+        }, margin(0, 0, 0, 14))
         content.addView(infoPanel("Loudness", "Android LoudnessEnhancer is used when supported by the device."))
         content.addView(actionButton(if (loudnessEnabled) "Loudness  ON" else "Loudness  OFF").apply { setOnClickListener { loudnessEnabled = !loudnessEnabled; saveAudioEffectSettings(); render("SETTINGS") } }, margin(0, 8, 0, 4))
         content.addView(text("Boost: " + loudnessBoostDb + " dB", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
