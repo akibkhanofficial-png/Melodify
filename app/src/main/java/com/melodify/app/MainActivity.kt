@@ -103,6 +103,15 @@ class MainActivity : Activity() {
     private var eqEditorTab = "Graph"
     private var eqPreamp = 0
     private var autoPreampEnabled = true
+    private data class EqNode(var frequency: Int, var gain: Float, var q: Float, var filter: String, var enabled: Boolean = true)
+    private val eqNodes = mutableListOf(
+        EqNode(31, 5f, 1.4f, "Peak"), EqNode(62, 6f, 1.4f, "Peak"),
+        EqNode(125, 5f, 1.4f, "Peak"), EqNode(250, 2f, 1.4f, "Peak"),
+        EqNode(500, 0f, 1.4f, "Peak"), EqNode(1000, 0f, 1.4f, "Peak"),
+        EqNode(2000, 1f, 1.4f, "Peak"), EqNode(4000, 2f, 1.4f, "Peak"),
+        EqNode(8000, 2f, 1.4f, "Peak"), EqNode(16000, 1f, 1.4f, "Peak")
+    )
+    private var selectedEqNode = 0
     private val progressUpdater = object : Runnable {
         override fun run() {
             val player = exoPlayer
@@ -144,6 +153,19 @@ class MainActivity : Activity() {
         eqEnabled = prefs.getBoolean("eq_enabled", true)
         eqPreamp = prefs.getInt("eq_preamp", 0).coerceIn(-12, 12)
         autoPreampEnabled = prefs.getBoolean("eq_auto_preamp", true)
+        runCatching {
+            val savedNodes = JSONArray(prefs.getString("eq_parametric_nodes", "[]") ?: "[]")
+            if (savedNodes.length() > 0) {
+                eqNodes.clear()
+                for (i in 0 until savedNodes.length()) {
+                    val item = savedNodes.getJSONObject(i)
+                    eqNodes.add(EqNode(item.optInt("frequency", 1000).coerceIn(20, 20000),
+                        item.optDouble("gain", 0.0).toFloat().coerceIn(-12f, 12f),
+                        item.optDouble("q", 1.4).toFloat().coerceIn(0.1f, 10f),
+                        item.optString("filter", "Peak"), item.optBoolean("enabled", true)))
+                }
+            }
+        }
 
         // Reconnect the Activity UI to playback that is still owned by the foreground service.
         PlaybackNotificationService.sharedPlayer?.let { shared ->
@@ -1566,212 +1588,273 @@ class MainActivity : Activity() {
         content.addView(infoPanel("Progress and controls", "Track progress stays synchronised with playback. Transport controls remain icon-only, as requested."), margin(0, 16, 0, 0))
     }
 
+    private fun saveEqNodes() {
+        val array = JSONArray()
+        eqNodes.forEach { node ->
+            array.put(JSONObject().apply {
+                put("frequency", node.frequency); put("gain", node.gain.toDouble())
+                put("q", node.q.toDouble()); put("filter", node.filter); put("enabled", node.enabled)
+            })
+        }
+        getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
+            .putString("eq_parametric_nodes", array.toString()).apply()
+        applyParametricEqToDevice()
+    }
+
+    private fun applyParametricEqToDevice() {
+        val eq = equalizer ?: return
+        runCatching {
+            val bandCount = eq.numberOfBands.toInt()
+            val range = eq.bandLevelRange
+            for (band in 0 until bandCount) {
+                val centerHz = eq.getCenterFreq(band.toShort()).toInt().coerceAtLeast(1)
+                val nearest = eqNodes.filter { it.enabled }.minByOrNull {
+                    kotlin.math.abs(kotlin.math.ln(it.frequency.toDouble() / centerHz.toDouble()))
+                }
+                val db = nearest?.gain ?: 0f
+                val level = (db * 100f).toInt().coerceIn(range[0].toInt(), range[1].toInt())
+                eq.setBandLevel(band.toShort(), level.toShort())
+            }
+            eq.enabled = eqEnabled
+        }
+    }
+
     private fun renderAudioLabSettings() {
         val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
-        content.addView(infoPanel("Audio Lab", "Fine-tune your sound. Equalizer settings are saved on this device."))
-
-        val switchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = rounded(panel, 18)
-            setPadding(dp(16), dp(12), dp(12), dp(12))
+        content.addView(text("Equalizer", 27f, Color.WHITE, true), margin(0, 0, 0, 18))
+        val toggle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = rounded(panel, 24); setPadding(dp(18), dp(16), dp(16), dp(16))
         }
-        switchRow.addView(text("Equalizer", 17f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
-        switchRow.addView(actionButton(if (eqEnabled) "ON" else "OFF").apply {
+        toggle.addView(text("●", 20f, Color.WHITE, true), margin(0, 0, 14, 0))
+        toggle.addView(text("Equalizer", 17f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+        toggle.addView(actionButton(if (eqEnabled) "ON" else "OFF").apply {
             setOnClickListener {
                 eqEnabled = !eqEnabled
                 prefs.edit().putBoolean("eq_enabled", eqEnabled).apply()
                 runCatching { equalizer?.enabled = eqEnabled }
                 render("SETTINGS")
             }
-        }, LinearLayout.LayoutParams(dp(76), dp(44)))
-        content.addView(switchRow, margin(0, 14, 0, 12))
+        }, LinearLayout.LayoutParams(dp(82), dp(48)))
+        content.addView(toggle, margin(0, 0, 0, 14))
 
-        val tabs = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = rounded(panel, 24)
+        val tabStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; background = rounded(panel, 30)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        listOf("Graph", "Bands", "AutoEQ").forEach { tab ->
-            tabs.addView(actionButton(if (eqEditorTab == tab) "●  $tab" else tab).apply {
-                background = rounded(if (eqEditorTab == tab) accent else panel, 22)
-                setOnClickListener { eqEditorTab = tab; render("SETTINGS") }
-            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(4) })
+        listOf("Graph", "Bands", "AutoEQ").forEach { name ->
+            tabStrip.addView(actionButton(name).apply {
+                background = rounded(if (eqEditorTab == name) Color.WHITE else panel, 26)
+                setTextColor(if (eqEditorTab == name) Color.BLACK else Color.WHITE)
+                setOnClickListener { eqEditorTab = name; render("SETTINGS") }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(4) })
         }
-        content.addView(tabs, margin(0, 0, 0, 18))
+        content.addView(tabStrip, margin(0, 0, 0, 24))
 
-        content.addView(text("PRESETS", 12f, muted, true), margin(0, 0, 0, 8))
-        val presets = listOf("Flat", "Acoustic", "Bass Booster", "Bass Reducer", "Vocal", "Treble")
-        val presetRows = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        presets.forEach { preset ->
-            presetRows.addView(actionButton(if (eqPreset == preset) "✓ $preset" else preset).apply {
-                setOnClickListener {
-                    eqPreset = preset
-                    customEqLevels = when (preset) {
-                        "Bass Booster" -> intArrayOf(6, 5, 2, 0, 0)
-                        "Bass Reducer" -> intArrayOf(-5, -4, -2, 0, 0)
-                        "Acoustic" -> intArrayOf(2, 1, 2, 3, 2)
-                        "Vocal" -> intArrayOf(-1, 1, 4, 4, 1)
-                        "Treble" -> intArrayOf(0, 1, 2, 4, 5)
-                        else -> intArrayOf(0, 0, 0, 0, 0)
+        val presetHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        presetHeader.addView(text("PRESETS", 12f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
+        presetHeader.addView(actionButton("↻ Reset").apply { setOnClickListener {
+            eqNodes.forEach { it.gain = 0f; it.enabled = true; it.filter = "Peak"; it.q = 1.4f }
+            eqPreset = "Flat"; saveEqNodes(); render("SETTINGS")
+        } }, LinearLayout.LayoutParams(-2, dp(40)))
+        presetHeader.addView(actionButton("+ Save").apply { setOnClickListener {
+            val name = EditText(this@MainActivity).apply { hint = "Preset name"; setSingleLine() }
+            android.app.AlertDialog.Builder(this@MainActivity).setTitle("Save preset").setView(name)
+                .setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
+                    val n = name.text.toString().trim()
+                    if (n.isNotBlank()) {
+                        val json = JSONArray(prefs.getString("eq_saved_presets", "[]") ?: "[]")
+                        json.put(JSONObject().put("name", n).put("nodes", JSONArray(prefs.getString("eq_parametric_nodes", "[]") ?: "[]")))
+                        prefs.edit().putString("eq_saved_presets", json.toString()).apply()
+                        Toast.makeText(this@MainActivity, "Preset saved", Toast.LENGTH_SHORT).show()
                     }
-                    applyEqualizerPreset()
-                    prefs.edit().putString("eq_preset", eqPreset)
-                        .putString("eq_custom_levels", customEqLevels.joinToString(",")).apply()
-                    render("SETTINGS")
+                }.show()
+        } }, LinearLayout.LayoutParams(-2, dp(40)))
+        content.addView(presetHeader)
+        val presetNames = listOf("Flat", "Acoustic", "Bass Booster", "Bass Reducer")
+        val presetStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        presetNames.forEach { name ->
+            presetStrip.addView(actionButton(name).apply {
+                setOnClickListener {
+                    val gains = when(name) {
+                        "Acoustic" -> listOf(2f, 1f, 1f, 2f, 3f, 2f, 1f, 2f, 2f, 1f)
+                        "Bass Booster" -> listOf(5f, 6f, 5f, 3f, 1f, 0f, 0f, 0f, 0f, 0f)
+                        "Bass Reducer" -> listOf(-5f, -5f, -3f, -1f, 0f, 0f, 0f, 0f, 0f, 0f)
+                        else -> List(10) { 0f }
+                    }
+                    eqNodes.forEachIndexed { i, node -> node.gain = gains[i] }
+                    eqPreset = name; saveEqNodes(); render("SETTINGS")
                 }
-            }, LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(7) })
+            }, LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(8) })
         }
         content.addView(android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(presetRows)
-        }, margin(0, 0, 0, 18))
+            isHorizontalScrollBarEnabled = false; addView(presetStrip)
+        }, margin(0, 4, 0, 20))
 
         when (eqEditorTab) {
             "Graph" -> {
-                content.addView(text("GRAPH EDITOR", 12f, muted, true), margin(0, 0, 0, 8))
-                content.addView(infoPanel("Frequency response", "Five editable frequency bands. Drag a point vertically or select a band below to adjust its gain. The available Android audio effect exposes five device-defined bands."), margin(0, 0, 0, 8))
-                content.addView(EqGraphView(this), LinearLayout.LayoutParams(-1, dp(230)))
-                renderEqBandControls()
+                content.addView(text("GRAPH EDITOR", 12f, muted, true), margin(0, 0, 0, 10))
+                val graphCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; background = rounded(panel, 24)
+                    setPadding(dp(16), dp(16), dp(16), dp(16))
+                }
+                val graphTitle = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                graphTitle.addView(text("FREQUENCY RESPONSE", 12f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
+                graphTitle.addView(text("${eqNodes[selectedEqNode].frequency}Hz ${if(eqNodes[selectedEqNode].gain>=0) "+" else ""}${"%.1f".format(eqNodes[selectedEqNode].gain)} dB", 12f, 0xFFFF80A8.toInt(), true))
+                graphCard.addView(graphTitle)
+                graphCard.addView(EqGraphView(this), LinearLayout.LayoutParams(-1, dp(300)))
+                content.addView(graphCard, margin(0, 0, 0, 18))
+                renderSelectedEqNode()
             }
             "Bands" -> {
-                content.addView(text("BAND CONTROLS", 12f, muted, true), margin(0, 0, 0, 8))
-                renderEqBandControls()
+                content.addView(text("FREQUENCY BANDS", 12f, muted, true), margin(0, 0, 0, 10))
+                val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                eqNodes.forEachIndexed { i, node ->
+                    chips.addView(actionButton("${node.frequency}Hz").apply {
+                        setOnClickListener { selectedEqNode = i; render("SETTINGS") }
+                    }, LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(6) })
+                }
+                content.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+                renderSelectedEqNode()
             }
             "AutoEQ" -> {
-                content.addView(infoPanel("AutoEQ profiles", "Choose a built-in listening profile. Automatic headphone-model matching is not connected yet."))
-                listOf("Balanced", "Bass Booster", "Vocal Clarity", "Bright").forEach { profile ->
-                    content.addView(actionButton(if (eqPreset == profile) "✓  $profile" else profile).apply {
-                        setOnClickListener {
-                            eqPreset = profile
-                            customEqLevels = when (profile) {
-                                "Bass Booster" -> intArrayOf(6, 5, 2, 0, 0)
-                                "Vocal Clarity" -> intArrayOf(-1, 1, 4, 4, 1)
-                                "Bright" -> intArrayOf(0, 1, 2, 4, 5)
-                                else -> intArrayOf(0, 0, 0, 0, 0)
-                            }
-                            applyEqualizerPreset()
-                            prefs.edit().putString("eq_preset", eqPreset).putString("eq_custom_levels", customEqLevels.joinToString(",")).apply()
-                            render("SETTINGS")
+                content.addView(infoPanel("AutoEQ", "Select a built-in sound profile. Headphone-model measurements and automatic device matching are not yet connected."))
+                listOf("Balanced", "Bass Focus", "Vocal Clarity", "Bright").forEach { profile ->
+                    content.addView(actionButton(profile).apply { setOnClickListener {
+                        val gains = when(profile) {
+                            "Bass Focus" -> listOf(5f, 5f, 4f, 2f, 0f, 0f, 0f, 0f, 0f, 0f)
+                            "Vocal Clarity" -> listOf(-1f, 0f, 1f, 2f, 4f, 4f, 2f, 1f, 0f, 0f)
+                            "Bright" -> listOf(0f, 0f, 0f, 0f, 0f, 1f, 2f, 4f, 5f, 4f)
+                            else -> List(10) { 0f }
                         }
-                    }, margin(0, 7, 0, 0))
+                        eqNodes.forEachIndexed { i, node -> node.gain = gains[i] }
+                        saveEqNodes(); render("SETTINGS")
+                    } }, margin(0, 8, 0, 0))
                 }
             }
         }
-
-        content.addView(text("OUTPUT", 12f, muted, true), margin(0, 22, 0, 8))
-        content.addView(text("Preamp  •  ${eqPreamp} dB", 14f, Color.WHITE, true))
+        content.addView(text("OUTPUT", 12f, muted, true), margin(0, 20, 0, 8))
+        content.addView(text("Preamp", 15f, Color.WHITE, true))
         content.addView(SeekBar(this).apply {
-            max = 24
-            progress = eqPreamp + 12
+            max = 240; progress = (eqPreamp + 12) * 10
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) { eqPreamp = value - 12; (parent as? LinearLayout)?.let { } }
-                }
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { if(fromUser) eqPreamp = value / 10 - 12 }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onStopTrackingTouch(bar: SeekBar?) {
-                    prefs.edit().putInt("eq_preamp", eqPreamp).apply()
-                    Toast.makeText(this@MainActivity, "Preamp saved. Output gain control depends on the active audio path.", Toast.LENGTH_SHORT).show()
-                }
+                override fun onStopTrackingTouch(bar: SeekBar?) { prefs.edit().putInt("eq_preamp", eqPreamp).apply() }
             })
-        }, LinearLayout.LayoutParams(-1, dp(42)))
-        content.addView(actionButton(if (autoPreampEnabled) "Auto preamp: ON" else "Auto preamp: OFF").apply {
-            setOnClickListener {
-                autoPreampEnabled = !autoPreampEnabled
-                prefs.edit().putBoolean("eq_auto_preamp", autoPreampEnabled).apply()
-                render("SETTINGS")
-            }
-        }, margin(0, 8, 0, 0))
-        content.addView(actionButton("Reset equalizer").apply {
-            setOnClickListener {
-                customEqLevels = intArrayOf(0, 0, 0, 0, 0)
-                eqPreset = "Flat"
-                eqPreamp = 0
-                applyEqualizerPreset()
-                prefs.edit().putString("eq_preset", "Flat").putString("eq_custom_levels", "0,0,0,0,0").putInt("eq_preamp", 0).apply()
-                render("SETTINGS")
-            }
-        }, margin(0, 10, 0, 0))
+        }, LinearLayout.LayoutParams(-1, dp(40)))
+        content.addView(actionButton(if (autoPreampEnabled) "Auto preamp  ON" else "Auto preamp  OFF").apply {
+            setOnClickListener { autoPreampEnabled = !autoPreampEnabled; prefs.edit().putBoolean("eq_auto_preamp", autoPreampEnabled).apply(); render("SETTINGS") }
+        })
     }
 
-    private fun renderEqBandControls() {
-        val names = arrayOf("Band 1 · Low", "Band 2 · Low-mid", "Band 3 · Mid", "Band 4 · High-mid", "Band 5 · High")
-        names.forEachIndexed { index, name ->
-            val label = text("$name  ${customEqLevels[index]} dB", 13f, Color.WHITE, true)
-            content.addView(label, margin(0, 9, 0, 2))
-            content.addView(SeekBar(this).apply {
-                max = 24
-                progress = customEqLevels[index] + 12
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                        if (fromUser) {
-                            customEqLevels[index] = value - 12
-                            label.text = "$name  ${customEqLevels[index]} dB"
-                            eqPreset = "Custom"
-                            applyEqualizerPreset()
-                        }
-                    }
-                    override fun onStartTrackingTouch(bar: SeekBar?) {}
-                    override fun onStopTrackingTouch(bar: SeekBar?) {
-                        getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
-                            .putString("eq_preset", "Custom")
-                            .putString("eq_custom_levels", customEqLevels.joinToString(",")).apply()
-                    }
-                })
-            }, LinearLayout.LayoutParams(-1, dp(40)))
+    private fun renderSelectedEqNode() {
+        val node = eqNodes[selectedEqNode.coerceIn(0, eqNodes.lastIndex)]
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = rounded(panel, 24)
+            setPadding(dp(18), dp(18), dp(18), dp(18))
         }
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(text("${node.frequency}Hz node\n${node.filter} · Q ${"%.2f".format(node.q)} · ${"%.1f".format(node.gain)} dB", 16f, Color.WHITE, true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(actionButton(if(node.enabled) "ON" else "OFF").apply {
+            setOnClickListener { node.enabled = !node.enabled; saveEqNodes(); render("SETTINGS") }
+        })
+        card.addView(heading)
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Low shelf", "Peak", "High shelf").forEach { type ->
+            filterRow.addView(actionButton(type).apply {
+                background = rounded(if(node.filter.equals(type, true)) Color.LTGRAY else Color.BLACK, 12)
+                setTextColor(Color.WHITE)
+                setOnClickListener { node.filter = type; saveEqNodes(); render("SETTINGS") }
+            }, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(5) })
+        }
+        card.addView(filterRow, margin(0, 16, 0, 18))
+        fun addNodeSlider(title: String, valueText: String, max: Int, progress: Int, update: (Int) -> Unit) {
+            card.addView(text("$title                                      $valueText", 13f, Color.WHITE, true), margin(0, 10, 0, 3))
+            card.addView(SeekBar(this).apply {
+                this.max = max; this.progress = progress
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) { if(fromUser) { update(value); saveEqNodes() } }
+                    override fun onStartTrackingTouch(bar: SeekBar?) {}
+                    override fun onStopTrackingTouch(bar: SeekBar?) { render("SETTINGS") }
+                })
+            }, LinearLayout.LayoutParams(-1, dp(38)))
+        }
+        addNodeSlider("GAIN", "${"%.1f".format(node.gain)} dB", 240, ((node.gain + 12f) * 10).toInt()) { node.gain = it / 10f - 12f }
+        addNodeSlider("FREQUENCY", "${node.frequency} Hz", 1998, node.frequency - 20) { node.frequency = it + 20 }
+        addNodeSlider("Q", "${"%.2f".format(node.q)}", 99, ((node.q - 0.1f) * 10).toInt()) { node.q = it / 10f + 0.1f }
+        card.addView(actionButton("Remove node").apply {
+            setTextColor(0xFFFF807A.toInt())
+            setOnClickListener {
+                if (eqNodes.size > 1) { eqNodes.removeAt(selectedEqNode); selectedEqNode = (selectedEqNode - 1).coerceAtLeast(0); saveEqNodes(); render("SETTINGS") }
+            }
+        }, margin(0, 16, 0, 0))
+        content.addView(card)
     }
 
     private inner class EqGraphView(context: android.content.Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val pointsX = floatArrayOf(0.08f, 0.27f, 0.50f, 0.73f, 0.92f)
+        private fun xFor(freq: Int, left: Float, right: Float): Float {
+            val fraction = (kotlin.math.ln(freq.toDouble() / 20.0) / kotlin.math.ln(20000.0 / 20.0)).toFloat()
+            return left + fraction * (right - left)
+        }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val left = dp(24).toFloat(); val right = width - dp(18).toFloat()
-            val top = dp(16).toFloat(); val bottom = height - dp(22).toFloat()
-            paint.color = if (lightTheme) 0xFFD5D0DF.toInt() else 0xFF41414B.toInt()
-            paint.strokeWidth = dp(1).toFloat()
-            for (i in 0..4) {
-                val y = top + (bottom - top) * i / 4f
+            val left = dp(34).toFloat(); val right = width - dp(12).toFloat()
+            val top = dp(24).toFloat(); val bottom = height - dp(34).toFloat()
+            paint.color = 0xFF303036.toInt(); paint.strokeWidth = dp(1).toFloat()
+            val ticks = intArrayOf(20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000)
+            ticks.forEach { hz ->
+                val x = xFor(hz, left, right); canvas.drawLine(x, top, x, bottom, paint)
+                paint.color = 0xFF8C8994.toInt(); paint.textSize = sp(10f); canvas.drawText(if(hz>=1000) "${hz/1000}k" else "$hz", x-dp(8), height-dp(10).toFloat(), paint); paint.color = 0xFF303036.toInt()
+            }
+            for (db in -12..12 step 6) {
+                val y = bottom - (db + 12) / 24f * (bottom - top)
                 canvas.drawLine(left, y, right, y, paint)
+                paint.color = 0xFF8C8994.toInt(); paint.textSize = sp(10f); canvas.drawText(if(db>0) "+$db" else "$db", 0f, y+dp(4), paint); paint.color = 0xFF303036.toInt()
             }
             val path = Path()
-            for (i in pointsX.indices) {
-                val x = left + (right - left) * pointsX[i]
-                val y = bottom - (customEqLevels[i].coerceIn(-12, 12) + 12) / 24f * (bottom - top)
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val samples = 160
+            for (step in 0..samples) {
+                val x = left + (right-left)*step/samples
+                val freq = 20.0 * Math.pow(1000.0, step.toDouble()/samples)
+                var response = 0.0
+                eqNodes.filter { it.enabled }.forEach { node ->
+                    val distance = kotlin.math.ln(freq / node.frequency.toDouble())
+                    val widthFactor = (1.0 / node.q.coerceAtLeast(0.1f)).coerceIn(0.1, 5.0)
+                    val influence = Math.exp(-(distance*distance)/(2.0*widthFactor*widthFactor))
+                    response += node.gain * influence
+                }
+                val y = bottom - ((response.coerceIn(-12.0,12.0)+12.0)/24.0).toFloat()*(bottom-top)
+                if(step==0) path.moveTo(x,y) else path.lineTo(x,y)
             }
-            paint.color = accent; paint.strokeWidth = dp(3).toFloat(); paint.style = Paint.Style.STROKE
-            canvas.drawPath(path, paint)
-            paint.style = Paint.Style.FILL
-            for (i in pointsX.indices) {
-                val x = left + (right - left) * pointsX[i]
-                val y = bottom - (customEqLevels[i].coerceIn(-12, 12) + 12) / 24f * (bottom - top)
-                paint.color = accent
-                canvas.drawCircle(x, y, dp(7).toFloat(), paint)
+            paint.color = 0xFFFFFFFF.toInt(); paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(2.5f).toFloat(); canvas.drawPath(path,paint); paint.style=Paint.Style.FILL
+            eqNodes.forEachIndexed { i,node ->
+                val x=xFor(node.frequency,left,right); val y=bottom-(node.gain.coerceIn(-12f,12f)+12f)/24f*(bottom-top)
+                paint.color=if(i==selectedEqNode) 0xFFFF80A8.toInt() else intArrayOf(0xFFFF80A8.toInt(),0xFFFFAA69.toInt(),0xFFF4D45D.toInt(),0xFF83D88C.toInt(),0xFF5AD3C2.toInt(),0xFF65B8F2.toInt(),0xFF8297F7.toInt(),0xFFB58AF2.toInt(),0xFFD47BE8.toInt(),0xFFF16D73.toInt())[i%10]
+                canvas.drawCircle(x,y,dp(if(i==selectedEqNode) 10f else 7f).toFloat(),paint)
+                paint.color=Color.BLACK; canvas.drawCircle(x,y,dp(3).toFloat(),paint)
             }
-            paint.color = muted; paint.textSize = sp(10f)
-            canvas.drawText("+12", dp(2).toFloat(), top + dp(4), paint)
-            canvas.drawText("0", dp(8).toFloat(), (top + bottom) / 2f, paint)
-            canvas.drawText("-12", 0f, bottom, paint)
         }
         override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-            if (!eqEnabled) return false
-            val left = dp(24).toFloat(); val right = width - dp(18).toFloat()
-            if (event.action == android.view.MotionEvent.ACTION_DOWN || event.action == android.view.MotionEvent.ACTION_MOVE) {
-                val nearest = pointsX.indices.minByOrNull { kotlin.math.abs(event.x - (left + (right-left)*pointsX[it])) } ?: 0
-                val top = dp(16).toFloat(); val bottom = height - dp(22).toFloat()
-                val normalized = ((bottom - event.y) / (bottom - top)).coerceIn(0f, 1f)
-                customEqLevels[nearest] = (normalized * 24 - 12).toInt()
-                eqPreset = "Custom"
-                applyEqualizerPreset()
-                invalidate()
-                return true
-            }
-            if (event.action == android.view.MotionEvent.ACTION_UP) {
-                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putString("eq_preset", "Custom")
-                    .putString("eq_custom_levels", customEqLevels.joinToString(",")).apply()
-                return true
+            val left=dp(34).toFloat(); val right=width-dp(12).toFloat(); val top=dp(24).toFloat(); val bottom=height-dp(34).toFloat()
+            when(event.action) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    selectedEqNode=eqNodes.indices.minByOrNull { i ->
+                        val x=xFor(eqNodes[i].frequency,left,right); val y=bottom-(eqNodes[i].gain+12f)/24f*(bottom-top)
+                        kotlin.math.hypot((event.x-x).toDouble(),(event.y-y).toDouble())
+                    } ?: 0
+                    parent?.requestDisallowInterceptTouchEvent(true); invalidate(); return true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val node=eqNodes[selectedEqNode]
+                    node.gain=((bottom-event.y)/(bottom-top)*24f-12f).coerceIn(-12f,12f)
+                    val fraction=((event.x-left)/(right-left)).coerceIn(0f,1f)
+                    node.frequency=(20.0*Math.pow(1000.0,fraction.toDouble())).toInt().coerceIn(20,20000)
+                    invalidate(); return true
+                }
+                android.view.MotionEvent.ACTION_UP -> { saveEqNodes(); render("SETTINGS"); return true }
             }
             return true
         }
