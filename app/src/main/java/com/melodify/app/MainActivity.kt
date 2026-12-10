@@ -1316,9 +1316,14 @@ class MainActivity : Activity() {
             .putInt("fx_app_volume", appVolume)
             .putBoolean("fx_mono_audio", monoAudioEnabled)
             .putBoolean("fx_even_out_songs", evenOutSongsEnabled).apply()
+        // Volatile processor settings update the current PCM stream immediately.
+        stereoRotationProcessor.enabled = eightDAudioEnabled
+        stereoRotationProcessor.speed = eightDSpeed
+        stereoRotationProcessor.depth = spatialDepth
         trackLoudnessProcessor.enabled = evenOutSongsEnabled
         val session = exoPlayer?.audioSessionId ?: 0
         if (session > 0) attachAudioEffects(session)
+        applyPlaybackParameters()
         applyAdvancedPlayerVolume()
     }
 
