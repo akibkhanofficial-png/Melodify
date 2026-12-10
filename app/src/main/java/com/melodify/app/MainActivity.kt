@@ -143,7 +143,9 @@ class MainActivity : Activity() {
     private var audioPassPage = false
     private var transitionPage = false
     private var audioQualityPage = false
-    private var audioQualityPreference = "Balanced"
+    private var audioQualityPreference = "Medium · 256 kbps"
+    private var audioQualityJioSaavn = "Use global"
+    private var audioQualityAudius = "Use global"
     private var audioOutputCallback: android.media.AudioDeviceCallback? = null
     private var eqEditorTab = "Graph"
     private var eqPreamp = 0
@@ -223,7 +225,9 @@ class MainActivity : Activity() {
         repeatMode = prefs.getInt("repeat_mode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
         dynamicThemeEnabled = prefs.getBoolean("dynamic_theme", false)
         gaplessEnabled = prefs.getBoolean("gapless_playback", true)
-        audioQualityPreference = prefs.getString("audio_quality_preference", "Balanced") ?: "Balanced"
+        audioQualityPreference = prefs.getString("audio_quality_preference", "Medium · 256 kbps") ?: "Medium · 256 kbps"
+        audioQualityJioSaavn = prefs.getString("audio_quality_jiosaavn", "Use global") ?: "Use global"
+        audioQualityAudius = prefs.getString("audio_quality_audius", "Use global") ?: "Use global"
         crossfeedEnabled = prefs.getBoolean("fx_crossfeed", false)
         crossfeedAmount = prefs.getInt("fx_crossfeed_amount", 35).coerceIn(0, 100)
         stageEnabled = prefs.getBoolean("fx_stage", false)
@@ -2041,9 +2045,10 @@ class MainActivity : Activity() {
             setOnClickListener { audioQualityPage = false; render("SETTINGS") }
         }, margin(0, 0, 0, 14))
         content.addView(text("AUDIO QUALITY", 12f, accent, true))
-        content.addView(text("Choose your preference", 26f, Color.WHITE, true), margin(0, 6, 0, 12))
-        content.addView(infoPanel("Streaming source quality", "This saves your preferred quality mode. The music provider decides which stream formats and bitrates are available, so this setting cannot force a 320 kbps stream when the source does not offer one."), margin(0, 0, 0, 12))
-        listOf("Data saver", "Balanced", "High quality", "Lossless preference").forEach { option ->
+        content.addView(text("Streaming & download preference", 26f, Color.WHITE, true), margin(0, 6, 0, 12))
+        content.addView(infoPanel("Choose a target quality", "These are source-quality preferences, not an audio upscaler. A provider may offer a different bitrate or ignore the target; Melodify will use the best stream that provider actually returns."), margin(0, 0, 0, 12))
+        val options = listOf("Auto · Best available", "Low · 128 kbps", "Medium · 256 kbps", "High · 320 kbps", "Lossless · If available")
+        options.forEach { option ->
             content.addView(actionButton((if (audioQualityPreference == option) "✓  " else "") + option).apply {
                 setOnClickListener {
                     audioQualityPreference = option
@@ -2053,8 +2058,23 @@ class MainActivity : Activity() {
                 }
             }, margin(0, 0, 0, 8))
         }
-        content.addView(infoPanel("Current selection", audioQualityPreference))
-        content.addView(infoPanel("Provider compatibility", "Melodify stores this quality preference. The selected catalogue must expose a matching stream; this does not re-encode audio or invent a lossless source. Lossless is used only if the active provider actually supplies a lossless stream."))
+        content.addView(infoPanel("Current global preference", audioQualityPreference), margin(0, 8, 0, 12))
+        content.addView(text("PROVIDER OVERRIDES", 12f, muted, true), margin(0, 10, 0, 8))
+        fun providerQuality(title: String, key: String, selected: String, save: (String) -> Unit) {
+            content.addView(text(title, 15f, Color.WHITE, true), margin(0, 0, 0, 6))
+            listOf("Use global", "Auto · Best available", "Low · 128 kbps", "Medium · 256 kbps", "High · 320 kbps", "Lossless · If available").forEach { value ->
+                content.addView(actionButton((if (selected == value) "✓  " else "") + value).apply {
+                    setOnClickListener {
+                        save(value)
+                        getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putString(key, value).apply()
+                        render("SETTINGS")
+                    }
+                }, margin(0, 0, 0, 6))
+            }
+        }
+        providerQuality("JioSaavn", "audio_quality_jiosaavn", audioQualityJioSaavn) { audioQualityJioSaavn = it }
+        providerQuality("Audius", "audio_quality_audius", audioQualityAudius) { audioQualityAudius = it }
+        content.addView(infoPanel("Provider limitation", "Provider-specific selection is saved separately for future source adapters. Current catalogue APIs may return only one stream URL; when they do, the provider's returned stream takes priority over this preference. No fake 320 kbps or lossless guarantee."), margin(0, 12, 0, 0))
     }
 
     private fun renderTransitionSettings() {
@@ -2394,6 +2414,19 @@ class MainActivity : Activity() {
         val activeCandidate = usbDac ?: wired ?: outputs.firstOrNull()
         val rates = activeCandidate?.sampleRates?.filter { it > 0 }?.distinct()?.sorted().orEmpty()
         val encodings = activeCandidate?.encodings?.toSet().orEmpty()
+        val outputSummary = outputs.map { device ->
+            val kind = when (device.type) {
+                android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "USB"
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired"
+                android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET, android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER -> "Bluetooth"
+                android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Phone speaker"
+                android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Earpiece"
+                else -> "Audio output"
+            }
+            val name = device.productName?.toString()?.takeIf { it.isNotBlank() } ?: kind
+            val deviceRates = device.sampleRates?.filter { it > 0 }?.distinct()?.sorted().orEmpty()
+            "$kind · $name" + if (deviceRates.isNotEmpty()) " · " + deviceRates.joinToString("/") { "${it / 1000} kHz" } else ""
+        }.distinct()
         val supportsPcm32 = android.media.AudioFormat.ENCODING_PCM_32BIT in encodings ||
             android.media.AudioFormat.ENCODING_PCM_FLOAT in encodings
         val rateText = if (rates.isNotEmpty()) rates.joinToString(" / ") { "${it / 1000} kHz" } else "Not reported by Android"
@@ -2414,6 +2447,7 @@ class MainActivity : Activity() {
             else -> "Not connected\nPlug in a USB DAC / connect your headphones."
         }
         content.addView(infoPanel("STATUS", deviceText))
+        content.addView(infoPanel("Connected outputs", outputSummary.takeIf { it.isNotEmpty() }?.joinToString("\n") ?: "No external audio output reported by Android."), margin(0, 8, 0, 0))
         content.addView(actionButton("↻ Refresh output detection").apply {
             setOnClickListener { render("SETTINGS") }
         }, margin(0, 8, 0, 0))
