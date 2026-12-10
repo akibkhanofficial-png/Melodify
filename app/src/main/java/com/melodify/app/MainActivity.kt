@@ -206,6 +206,8 @@ class MainActivity : Activity() {
         bassStrength = prefs.getInt("bass_strength", 0).coerceIn(0, 700)
         eqPreset = prefs.getString("eq_preset", "Flat") ?: "Flat"
         playbackSpeed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.75f, 2.0f)
+        shuffleEnabled = prefs.getBoolean("shuffle_enabled", false)
+        repeatMode = prefs.getInt("repeat_mode", Player.REPEAT_MODE_OFF).coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL)
         dynamicThemeEnabled = prefs.getBoolean("dynamic_theme", false)
         gaplessEnabled = prefs.getBoolean("gapless_playback", true)
         audioQualityPreference = prefs.getString("audio_quality_preference", "Balanced") ?: "Balanced"
