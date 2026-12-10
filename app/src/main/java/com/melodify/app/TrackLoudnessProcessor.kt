@@ -23,10 +23,10 @@ class TrackLoudnessProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
-        smoothedGain = 1f
+        smoothedGain = 1.0
     }
 
-    override fun onQueueInput(inputBuffer: java.nio.ByteBuffer) {
+    override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
         val size = inputBuffer.remaining()
         val output = replaceOutputBuffer(size).order(ByteOrder.LITTLE_ENDIAN)
         val source = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
