@@ -1868,12 +1868,34 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renderTransitionSettings() {
+        content.addView(actionButton("‹  Audio Lab").apply {
+            setOnClickListener { transitionPage = false; render("SETTINGS") }
+        }, margin(0, 0, 0, 14))
+        content.addView(text("TRANSITION", 12f, accent, true))
+        content.addView(text("Smooth track changes", 26f, Color.WHITE, true), margin(0, 6, 0, 12))
+        content.addView(infoPanel("Gapless playback", "When enabled, Melodify does not intentionally pause between queued tracks. Actual silence at track boundaries can still depend on the source files and streaming buffer."), margin(0, 0, 0, 12))
+        content.addView(actionButton(if (gaplessEnabled) "Gapless playback  ·  ON" else "Gapless playback  ·  OFF").apply {
+            setOnClickListener {
+                gaplessEnabled = !gaplessEnabled
+                exoPlayer?.setPauseAtEndOfMediaItems(!gaplessEnabled)
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("gapless_playback", gaplessEnabled).apply()
+                render("SETTINGS")
+            }
+        }, margin(0, 0, 0, 12))
+        content.addView(infoPanel("Crossfade", "Not enabled yet. A true crossfade needs overlapping playback of two tracks; this control is not presented as working until that playback path is implemented."))
+    }
+
     private fun renderAudioLabSettings() {
         if (audioPassPage) {
             renderAudioPassSettings()
             return
         }
+        if (transitionPage) { renderTransitionSettings(); return }
         if (audioEffectPage) { renderAudioEffectSettings(); return }
+        content.addView(actionButton("Transition  ›").apply {
+            setOnClickListener { transitionPage = true; render("SETTINGS") }
+        }, margin(0, 0, 0, 10))
         content.addView(actionButton("Audio Effect  ›").apply {
             setOnClickListener { audioEffectPage = true; render("SETTINGS") }
         }, margin(0, 0, 0, 10))
