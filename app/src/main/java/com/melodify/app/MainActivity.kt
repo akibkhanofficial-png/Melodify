@@ -106,7 +106,9 @@ class MainActivity : Activity() {
     private var exponentialVolumeEnabled = false
     private var appVolume = 100
     private var monoAudioEnabled = false
+    private var evenOutSongsEnabled = false
     private val monoChannelMixer = ChannelMixingAudioProcessor()
+    private val trackLoudnessProcessor = TrackLoudnessProcessor()
     private var audioVisualizer: Visualizer? = null
     private var visualizerView: MiniVisualizerView? = null
     private var visualizerSessionId = 0
@@ -226,6 +228,8 @@ class MainActivity : Activity() {
         exponentialVolumeEnabled = prefs.getBoolean("fx_exp_volume", false)
         appVolume = prefs.getInt("fx_app_volume", 100).coerceIn(0, 100)
         monoAudioEnabled = prefs.getBoolean("fx_mono_audio", false)
+        evenOutSongsEnabled = prefs.getBoolean("fx_even_out_songs", false)
+        trackLoudnessProcessor.enabled = evenOutSongsEnabled
         runCatching {
             val savedNodes = JSONArray(prefs.getString("eq_parametric_nodes", "[]") ?: "[]")
             if (savedNodes.length() > 0) {
@@ -1089,7 +1093,7 @@ class MainActivity : Activity() {
             ): androidx.media3.exoplayer.audio.AudioSink {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput && !monoAudioEnabled)
-                    .setAudioProcessors(arrayOf(monoChannelMixer))
+                    .setAudioProcessors(arrayOf(monoChannelMixer, trackLoudnessProcessor))
                     .build()
             }
         }
@@ -1285,7 +1289,9 @@ class MainActivity : Activity() {
             .putInt("fx_8d_speed", eightDSpeed).putBoolean("fx_preserve_pitch", preservePitch)
             .putInt("fx_pitch", playbackPitch).putBoolean("fx_exp_volume", exponentialVolumeEnabled)
             .putInt("fx_app_volume", appVolume)
-            .putBoolean("fx_mono_audio", monoAudioEnabled).apply()
+            .putBoolean("fx_mono_audio", monoAudioEnabled)
+            .putBoolean("fx_even_out_songs", evenOutSongsEnabled).apply()
+        trackLoudnessProcessor.enabled = evenOutSongsEnabled
         val session = exoPlayer?.audioSessionId ?: 0
         if (session > 0) attachAudioEffects(session)
         applyAdvancedPlayerVolume()
@@ -1327,7 +1333,16 @@ class MainActivity : Activity() {
         content.addView(actionButton(if (preservePitch) "Preserve pitch  ON" else "Preserve pitch  OFF").apply { setOnClickListener { preservePitch = !preservePitch; saveAudioEffectSettings(); render("SETTINGS") } })
         content.addView(text("Pitch: " + playbackPitch + " semitones", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
         content.addView(SeekBar(this).apply { max = 24; progress = playbackPitch + 12; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) playbackPitch = v - 12 }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
-        content.addView(infoPanel("More audio options", "Even out songs, mono downmix, full 8D rotation, room simulation, Dolby Atmos passthrough and true spatial rendering need additional DSP/platform integration. They are not falsely shown as active."), margin(0, 14, 0, 8))
+        content.addView(infoPanel("Even Out Songs", "Balances track-to-track volume using live PCM loudness analysis in the player. It gently raises quieter passages and reduces louder ones; it is not studio LUFS mastering."), margin(0, 14, 0, 8))
+        content.addView(actionButton(if (evenOutSongsEnabled) "Even Out Songs  ON" else "Even Out Songs  OFF").apply {
+            setOnClickListener {
+                evenOutSongsEnabled = !evenOutSongsEnabled
+                saveAudioEffectSettings()
+                Toast.makeText(this@MainActivity, "Volume balancing ${if (evenOutSongsEnabled) "enabled" else "disabled"} for playback.", Toast.LENGTH_SHORT).show()
+                render("SETTINGS")
+            }
+        }, margin(0, 0, 0, 8))
+        content.addView(infoPanel("Other platform effects", "Full 8D rotation, Dolby Atmos passthrough and true spatial rendering depend on additional DSP or device support and are not advertised as active."), margin(0, 14, 0, 8))
         content.addView(actionButton(if (exponentialVolumeEnabled) "Exponential volume  ON" else "Exponential volume  OFF").apply { setOnClickListener { exponentialVolumeEnabled = !exponentialVolumeEnabled; saveAudioEffectSettings(); render("SETTINGS") } }, margin(0, 4, 0, 8))
         content.addView(text("Player volume: " + appVolume + "%", 14f, Color.WHITE, true))
         content.addView(SeekBar(this).apply { max = 100; progress = appVolume; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) { appVolume = v; applyAdvancedPlayerVolume() } }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
