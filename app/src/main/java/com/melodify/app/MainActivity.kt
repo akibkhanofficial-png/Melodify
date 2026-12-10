@@ -60,6 +60,8 @@ class MainActivity : Activity() {
     private var accent = Color.rgb(168, 117, 255)
     private var muted = Color.rgb(165, 170, 190)
     private var lightTheme = false
+    private var fontSizePreference = "Normal"
+    private var uiFontScale = 1.0f
     private var accentIndex = 0
     private val accentChoices = intArrayOf(
         Color.rgb(168, 117, 255),
@@ -202,6 +204,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
         lightTheme = prefs.getBoolean("light_theme", false)
+        fontSizePreference = prefs.getString("font_size_preference", "Normal") ?: "Normal"
+        uiFontScale = when (fontSizePreference) { "Small" -> 0.90f; "Large" -> 1.12f; else -> 1.0f }
         accentIndex = prefs.getInt("accent_index", 0).coerceIn(0, accentChoices.lastIndex)
         bassStrength = prefs.getInt("bass_strength", 0).coerceIn(0, 700)
         eqPreset = prefs.getString("eq_preset", "Flat") ?: "Flat"
@@ -2354,7 +2358,20 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 10, 0, 0))
-        content.addView(infoPanel("More personalisation", "Font size, player layouts and animation preferences will be added here next."), margin(0, 16, 0, 0))
+        content.addView(text("FONT SIZE", 12f, accent, true), margin(0, 22, 0, 8))
+        content.addView(infoPanel("Text appearance", "Change the size of most Melodify headings, descriptions and buttons. This setting is saved on this phone."), margin(0, 0, 0, 10))
+        listOf("Small", "Normal", "Large").forEach { option ->
+            content.addView(actionButton((if (fontSizePreference == option) "✓  " else "") + option).apply {
+                setOnClickListener {
+                    fontSizePreference = option
+                    uiFontScale = when (option) { "Small" -> 0.90f; "Large" -> 1.12f; else -> 1.0f }
+                    getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putString("font_size_preference", option).apply()
+                    render("SETTINGS")
+                }
+            }, margin(0, 0, 0, 8))
+        }
+        content.addView(text("Preview · Feel every beat.", 16f, Color.WHITE, true), margin(0, 8, 0, 0))
+        content.addView(infoPanel("More personalisation", "Player layout and animation controls are still planned separately."), margin(0, 16, 0, 0))
     }
 
     private fun applyDynamicAccent(bitmap: Bitmap) {
@@ -2877,7 +2894,7 @@ class MainActivity : Activity() {
 
     private fun actionButton(label: String) = Button(this).apply {
         text = label
-        textSize = 14f
+        textSize = 14f * uiFontScale
         setTextColor(Color.WHITE)
         background = rounded(accent, 16)
         isAllCaps = false
@@ -2886,7 +2903,7 @@ class MainActivity : Activity() {
     private fun text(value: String, size: Float, color: Int, bold: Boolean) =
         TextView(this).apply {
             text = value
-            textSize = size
+            textSize = size * uiFontScale
             setTextColor(if (lightTheme && color == Color.WHITE) Color.rgb(25, 24, 35) else color)
             typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
