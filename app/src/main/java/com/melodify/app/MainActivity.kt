@@ -130,6 +130,7 @@ class MainActivity : Activity() {
     private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
     private var eqEnabled = true
     private var audioPassPage = false
+    private var transitionPage = false
     private var audioOutputCallback: android.media.AudioDeviceCallback? = null
     private var eqEditorTab = "Graph"
     private var eqPreamp = 0

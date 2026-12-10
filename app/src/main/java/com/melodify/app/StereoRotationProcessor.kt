@@ -54,8 +54,10 @@ class StereoRotationProcessor : BaseAudioProcessor() {
             val right = if (floatPcm) source.float.toDouble() else source.short.toDouble() / 32768.0
             val pan = sin(phase) * depthAmount
             val angle = (pan + 1.0) * PI / 4.0
-            val leftGain = cos(angle) * kotlin.math.sqrt(2.0)
-            val rightGain = sin(angle) * kotlin.math.sqrt(2.0)
+            // Balance the stereo image by attenuating the opposite channel only.
+            // Never add gain above unity, so the 8D motion does not create clipping.
+            val leftGain = if (pan > 0.0) cos(angle) * kotlin.math.sqrt(2.0) else 1.0
+            val rightGain = if (pan < 0.0) sin(angle) * kotlin.math.sqrt(2.0) else 1.0
             val outLeft = (left * leftGain).coerceIn(-1.0, 1.0)
             val outRight = (right * rightGain).coerceIn(-1.0, 1.0)
             if (floatPcm) {
