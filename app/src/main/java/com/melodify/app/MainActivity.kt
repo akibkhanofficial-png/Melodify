@@ -109,6 +109,7 @@ class MainActivity : Activity() {
     private var evenOutSongsEnabled = false
     private val monoChannelMixer = ChannelMixingAudioProcessor()
     private val trackLoudnessProcessor = TrackLoudnessProcessor()
+    private val stereoRotationProcessor = StereoRotationProcessor()
     private var audioVisualizer: Visualizer? = null
     private var visualizerView: MiniVisualizerView? = null
     private var visualizerSessionId = 0
@@ -223,6 +224,9 @@ class MainActivity : Activity() {
         reverbEnabled = prefs.getBoolean("fx_reverb", false)
         roomReverb = prefs.getInt("fx_room_reverb", 40).coerceIn(0, 100)
         eightDSpeed = prefs.getInt("fx_8d_speed", 15).coerceIn(5, 40)
+        stereoRotationProcessor.enabled = eightDAudioEnabled
+        stereoRotationProcessor.speed = eightDSpeed
+        stereoRotationProcessor.depth = spatialDepth
         preservePitch = prefs.getBoolean("fx_preserve_pitch", true)
         playbackPitch = prefs.getInt("fx_pitch", 0).coerceIn(-12, 12)
         exponentialVolumeEnabled = prefs.getBoolean("fx_exp_volume", false)
@@ -230,6 +234,9 @@ class MainActivity : Activity() {
         monoAudioEnabled = prefs.getBoolean("fx_mono_audio", false)
         evenOutSongsEnabled = prefs.getBoolean("fx_even_out_songs", false)
         trackLoudnessProcessor.enabled = evenOutSongsEnabled
+        stereoRotationProcessor.enabled = eightDAudioEnabled
+        stereoRotationProcessor.speed = eightDSpeed
+        stereoRotationProcessor.depth = spatialDepth
         runCatching {
             val savedNodes = JSONArray(prefs.getString("eq_parametric_nodes", "[]") ?: "[]")
             if (savedNodes.length() > 0) {
@@ -1093,7 +1100,7 @@ class MainActivity : Activity() {
             ): androidx.media3.exoplayer.audio.AudioSink {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput && !monoAudioEnabled)
-                    .setAudioProcessors(arrayOf(monoChannelMixer, trackLoudnessProcessor))
+                    .setAudioProcessors(arrayOf(monoChannelMixer, stereoRotationProcessor, trackLoudnessProcessor))
                     .build()
             }
         }
@@ -1319,7 +1326,7 @@ class MainActivity : Activity() {
         val loudPresets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Gentle", "Punchy", "Night", "Max").forEachIndexed { i, label -> loudPresets.addView(actionButton(label).apply { setOnClickListener { loudnessBoostDb = listOf(2, 5, 3, 9)[i]; saveAudioEffectSettings(); render("SETTINGS") } }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) }) }
         content.addView(loudPresets, margin(0, 0, 0, 14))
-        content.addView(infoPanel("8D Audio", "Virtualizer depth is supported on compatible devices. Rotating 8D panning is not yet implemented."), margin(0, 0, 0, 8))
+        content.addView(infoPanel("8D Audio", "Adds a gentle left-right stereo rotation in the decoded PCM pipeline, plus Android virtualizer depth when supported. Rotation works with stereo tracks; mono tracks are unchanged."), margin(0, 0, 0, 8))
         content.addView(actionButton(if (eightDAudioEnabled) "8D Audio  ON" else "8D Audio  OFF").apply { setOnClickListener { eightDAudioEnabled = !eightDAudioEnabled; saveAudioEffectSettings(); render("SETTINGS") } })
         content.addView(text("Rotation speed: $eightDSpeed", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
         content.addView(SeekBar(this).apply { max = 40; progress = eightDSpeed; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) eightDSpeed = v.coerceAtLeast(5) }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
@@ -1342,7 +1349,7 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 0, 0, 8))
-        content.addView(infoPanel("Other platform effects", "Full 8D rotation, Dolby Atmos passthrough and true spatial rendering depend on additional DSP or device support and are not advertised as active."), margin(0, 14, 0, 8))
+        content.addView(infoPanel("Device-dependent effects", "Dolby Atmos passthrough and advanced spatial rendering still depend on Android and the connected device; this app does not claim to enable system Atmos."), margin(0, 14, 0, 8))
         content.addView(actionButton(if (exponentialVolumeEnabled) "Exponential volume  ON" else "Exponential volume  OFF").apply { setOnClickListener { exponentialVolumeEnabled = !exponentialVolumeEnabled; saveAudioEffectSettings(); render("SETTINGS") } }, margin(0, 4, 0, 8))
         content.addView(text("Player volume: " + appVolume + "%", 14f, Color.WHITE, true))
         content.addView(SeekBar(this).apply { max = 100; progress = appVolume; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) { appVolume = v; applyAdvancedPlayerVolume() } }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
