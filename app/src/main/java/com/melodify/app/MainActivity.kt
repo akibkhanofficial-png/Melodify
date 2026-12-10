@@ -635,12 +635,7 @@ class MainActivity : Activity() {
                 if (primary) background = rounded(accent, 24)
                 setOnClickListener { action() }
             }
-        row.addView(miniControl("‹", {
-            exoPlayer?.let { player ->
-                if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
-                else Toast.makeText(this, "No previous track in queue", Toast.LENGTH_SHORT).show()
-            }
-        }), LinearLayout.LayoutParams(dp(34), dp(42)))
+        row.addView(miniControl("‹", { transitionSkip(false) }), LinearLayout.LayoutParams(dp(34), dp(42)))
         playPauseButton = miniControl(if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶", {
             togglePlayback()
             playPauseButton?.text = if (exoPlayer?.isPlaying == true) "⏸️" else "▶️"
@@ -649,12 +644,7 @@ class MainActivity : Activity() {
             leftMargin = dp(4)
             rightMargin = dp(4)
         })
-        row.addView(miniControl("›", {
-            exoPlayer?.let { player ->
-                if (player.hasNextMediaItem()) player.seekToNextMediaItem()
-                else Toast.makeText(this, "No next track in queue", Toast.LENGTH_SHORT).show()
-            }
-        }), LinearLayout.LayoutParams(dp(34), dp(42)))
+        row.addView(miniControl("›", { transitionSkip(true) }), LinearLayout.LayoutParams(dp(34), dp(42)))
         shell.addView(row)
         miniProgressSeekBar = SeekBar(this).apply {
             max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L)
@@ -1321,6 +1311,45 @@ class MainActivity : Activity() {
     private fun applyPlaybackParameters() {
         val pitch = if (preservePitch) 1f else Math.pow(2.0, playbackPitch / 12.0).toFloat()
         exoPlayer?.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, pitch))
+    }
+
+    private fun transitionSkip(forward: Boolean) {
+        val player = exoPlayer ?: return
+        val available = if (forward) player.hasNextMediaItem() else player.hasPreviousMediaItem()
+        if (!available) {
+            Toast.makeText(this, if (forward) "No next track in queue" else "No previous track in queue", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!fadeOnPauseResume || transitionFadeMs <= 0) {
+            if (forward) player.seekToNextMediaItem() else player.seekToPreviousMediaItem()
+            return
+        }
+        volumeAnimator?.cancel()
+        val wasPlaying = player.playWhenReady
+        var cancelled = false
+        volumeAnimator = ValueAnimator.ofFloat(player.volume, 0f).apply {
+            duration = (transitionFadeMs / 2L).coerceAtLeast(50L)
+            addUpdateListener { if (exoPlayer === player) player.volume = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (cancelled || exoPlayer !== player) return
+                    if (forward) player.seekToNextMediaItem() else player.seekToPreviousMediaItem()
+                    val target = advancedVolumeTarget()
+                    if (wasPlaying) {
+                        player.volume = 0f
+                        volumeAnimator = ValueAnimator.ofFloat(0f, target).apply {
+                            duration = (transitionFadeMs / 2L).coerceAtLeast(50L)
+                            addUpdateListener { if (exoPlayer === player) player.volume = it.animatedValue as Float }
+                            start()
+                        }
+                    } else {
+                        player.volume = target
+                    }
+                }
+            })
+            start()
+        }
     }
 
     private fun advancedVolumeTarget(): Float {
