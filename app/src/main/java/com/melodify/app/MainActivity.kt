@@ -957,45 +957,65 @@ class MainActivity : Activity() {
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val array = JSONObject(response).optJSONArray("results")
+                // Parse and resolve stream renditions on this worker thread. CDN probes must
+                // never run inside runOnUiThread, where a slow response could freeze the UI.
+                val parsedTracks = mutableListOf<Triple<Track, String, Int>>()
+                if (array != null) for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val more = item.optJSONObject("more_info") ?: continue
+                    val encrypted = more.optString("encrypted_media_url", "")
+                    if (encrypted.isBlank() || encrypted == "null") continue
+                    val title = htmlUnescape(item.optString("title", "Unknown track"))
+                    val artistMap = more.optJSONObject("artistMap")
+                    val primary = artistMap?.optJSONArray("primary_artists")
+                    val artist = if (primary != null && primary.length() > 0) {
+                        (0 until primary.length()).mapNotNull { primary.optJSONObject(it)?.optString("name") }
+                            .filter { !it.isNullOrBlank() }.joinToString(", ")
+                    } else htmlUnescape(more.optString("singers", "Artist unavailable"))
+                    val album = htmlUnescape(more.optString("album", ""))
+                    val duration = more.optString("duration", "0").toIntOrNull() ?: 0
+                    val decryptedUrl = decryptSaavnUrl(encrypted) ?: continue
+                    val has320 = more.optString("320kbps").equals("true", ignoreCase = true)
+                    val streamUrl = if (filter == "Artists" || filter == "Albums") {
+                        decryptedUrl
+                    } else {
+                        resolveSaavnRendition(decryptedUrl, preferredSaavnKbps(has320))
+                    }
+                    val imageArray = item.optJSONArray("image")
+                    val artworkUrl = imageArray?.optJSONObject(imageArray.length() - 1)?.optString("url")
+                        ?.takeIf { it.startsWith("http") }
+                    parsedTracks.add(Triple(Track(title, artist, streamUrl, "JioSaavn", artworkUrl), album, duration))
+                }
                 runOnUiThread {
                     results.removeAllViews()
                     results.addView(text("JIOSAAVN • INDIAN & REGIONAL", 10f, accent, true), margin(0, 0, 0, 9))
                     var added = 0
                     val seenArtists = mutableSetOf<String>()
                     val seenAlbums = mutableSetOf<String>()
-                    if (array != null) for (i in 0 until array.length()) {
-                        val item = array.optJSONObject(i) ?: continue
-                        val more = item.optJSONObject("more_info") ?: continue
-                        val encrypted = more.optString("encrypted_media_url", "")
-                        if (encrypted.isBlank() || encrypted == "null") continue
-                        val title = htmlUnescape(item.optString("title", "Unknown track"))
-                        val artistMap = more.optJSONObject("artistMap")
-                        val primary = artistMap?.optJSONArray("primary_artists")
-                        val artist = if (primary != null && primary.length() > 0) {
-                            (0 until primary.length()).mapNotNull { primary.optJSONObject(it)?.optString("name") }
-                                .filter { !it.isNullOrBlank() }.joinToString(", ")
-                        } else htmlUnescape(more.optString("singers", "Artist unavailable"))
-                        val album = htmlUnescape(more.optString("album", ""))
-                        val duration = more.optString("duration", "0").toIntOrNull() ?: 0
-                        val decryptedUrl = decryptSaavnUrl(encrypted) ?: continue
-                        val has320 = more.optString("320kbps").equals("true", ignoreCase = true)
-                        val requestedKbps = preferredSaavnKbps(has320)
-                        val streamUrl = resolveSaavnRendition(decryptedUrl, requestedKbps)
-                        val imageArray = item.optJSONArray("image")
-                        val artworkUrl = imageArray?.optJSONObject(imageArray.length() - 1)?.optString("url")
-                            ?.takeIf { it.startsWith("http") }
-                        val track = Track(title, artist, streamUrl, "JioSaavn", artworkUrl)
+                    for ((track, album, duration) in parsedTracks) {
                         when (filter) {
-                            "Artists" -> if (seenArtists.add(artist.lowercase())) {
-                                results.addView(infoPanel("♫  $artist", "Artist • Tap to explore songs").apply { setOnClickListener { openDetailPage("ARTIST", artist) } }, margin(0, 0, 0, 8)); added++
+                            "Artists" -> if (seenArtists.add(track.artist.lowercase())) {
+                                results.addView(infoPanel("♫  ${track.artist}", "Artist • Tap to explore songs").apply {
+                                    setOnClickListener { openDetailPage("ARTIST", track.artist) }
+                                }, margin(0, 0, 0, 8))
+                                added++
                             }
                             "Albums" -> if (album.isNotBlank() && seenAlbums.add(album.lowercase())) {
-                                results.addView(infoPanel("▣  $album", "Album by $artist • Tap to explore").apply { setOnClickListener { openDetailPage("ALBUM", album, artist) } }, margin(0, 0, 0, 8)); added++
+                                results.addView(infoPanel("▣  $album", "Album by ${track.artist} • Tap to explore").apply {
+                                    setOnClickListener { openDetailPage("ALBUM", album, track.artist) }
+                                }, margin(0, 0, 0, 8))
+                                added++
                             }
-                            else -> { queueTracks.add(track); results.addView(trackResultRow(title, artist, formatDuration(duration), "JioSaavn", album, artworkUrl) { playQueuedTrack(track) }, margin(0, 0, 0, 9)); added++ }
+                            else -> {
+                                queueTracks.add(track)
+                                results.addView(trackResultRow(track.title, track.artist, formatDuration(duration),
+                                    "JioSaavn", album, track.artworkUrl) { playQueuedTrack(track) }, margin(0, 0, 0, 9))
+                                added++
+                            }
                         }
                     }
-                    if (added == 0) results.addView(infoPanel("No JioSaavn matches", "Trying the English and independent music catalogue below."), margin(0, 0, 0, 10))
+                    if (added == 0) results.addView(infoPanel("No JioSaavn matches",
+                        "Trying the English and independent music catalogue below."), margin(0, 0, 0, 10))
                 }
             } catch (e: Exception) {
                 runOnUiThread {
