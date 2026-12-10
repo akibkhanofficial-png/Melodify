@@ -99,6 +99,7 @@ class MainActivity : Activity() {
     private var loudnessEnabled = false
     private var loudnessBoostDb = 2
     private var eightDAudioEnabled = false
+    private var spatialAudioEnabled = false
     private var spatialDepth = 85
     private var reverbEnabled = false
     private var roomReverb = 40
@@ -230,6 +231,7 @@ class MainActivity : Activity() {
         loudnessEnabled = prefs.getBoolean("fx_loudness", false)
         loudnessBoostDb = prefs.getInt("fx_loudness_boost", 2).coerceIn(0, 12)
         eightDAudioEnabled = prefs.getBoolean("fx_8d", false)
+        spatialAudioEnabled = prefs.getBoolean("fx_spatial_audio", false)
         spatialDepth = prefs.getInt("fx_spatial_depth", 85).coerceIn(0, 100)
         reverbEnabled = prefs.getBoolean("fx_reverb", false)
         roomReverb = prefs.getInt("fx_room_reverb", 40).coerceIn(0, 100)
@@ -1263,7 +1265,7 @@ class MainActivity : Activity() {
             syncEqNodesToDevice()
             applyParametricEqToDevice()
             if (loudnessEnabled && android.os.Build.VERSION.SDK_INT >= 19) loudnessEnhancer = LoudnessEnhancer(sessionId).apply { setTargetGain(loudnessBoostDb * 100); enabled = true }
-            if (eightDAudioEnabled) virtualizer = Virtualizer(0, sessionId).apply { setStrength((spatialDepth * 10).toShort()); enabled = true }
+            if (eightDAudioEnabled || spatialAudioEnabled) virtualizer = Virtualizer(0, sessionId).apply { setStrength((spatialDepth * 10).toShort()); enabled = true }
             if (reverbEnabled) environmentalReverb = EnvironmentalReverb(0, sessionId).apply {
                 val roomLevelMb = (-9000 + roomReverb * 90).toShort()
                 setRoomLevel(roomLevelMb)
@@ -1307,7 +1309,7 @@ class MainActivity : Activity() {
     private fun saveAudioEffectSettings() {
         getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
             .putBoolean("fx_loudness", loudnessEnabled).putInt("fx_loudness_boost", loudnessBoostDb)
-            .putBoolean("fx_8d", eightDAudioEnabled).putInt("fx_spatial_depth", spatialDepth)
+            .putBoolean("fx_8d", eightDAudioEnabled).putBoolean("fx_spatial_audio", spatialAudioEnabled).putInt("fx_spatial_depth", spatialDepth)
             .putBoolean("fx_reverb", reverbEnabled).putInt("fx_room_reverb", roomReverb)
             .putInt("fx_8d_speed", eightDSpeed).putBoolean("fx_preserve_pitch", preservePitch)
             .putInt("fx_pitch", playbackPitch).putBoolean("fx_exp_volume", exponentialVolumeEnabled)
@@ -1344,6 +1346,8 @@ class MainActivity : Activity() {
         content.addView(loudPresets, margin(0, 0, 0, 14))
         content.addView(infoPanel("8D Audio", "Adds a gentle left-right stereo rotation in the decoded PCM pipeline, plus Android virtualizer depth when supported. Rotation works with stereo tracks; mono tracks are unchanged."), margin(0, 0, 0, 8))
         content.addView(actionButton(if (eightDAudioEnabled) "8D Audio  ON" else "8D Audio  OFF").apply { setOnClickListener { eightDAudioEnabled = !eightDAudioEnabled; saveAudioEffectSettings(); render("SETTINGS") } })
+        content.addView(infoPanel("Spatial Audio", "Uses Android Virtualizer to widen the stereo image when the phone or audio route supports it. It is separate from 8D left-right rotation and does not provide head tracking or Dolby Atmos."), margin(0, 12, 0, 8))
+        content.addView(actionButton(if (spatialAudioEnabled) "Spatial Audio  ON" else "Spatial Audio  OFF").apply { setOnClickListener { spatialAudioEnabled = !spatialAudioEnabled; saveAudioEffectSettings(); render("SETTINGS") } })
         content.addView(text("Rotation speed: $eightDSpeed", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
         content.addView(SeekBar(this).apply { max = 40; progress = eightDSpeed; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) eightDSpeed = v.coerceAtLeast(5) }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
         content.addView(text("Spatial depth: " + spatialDepth + "%", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
