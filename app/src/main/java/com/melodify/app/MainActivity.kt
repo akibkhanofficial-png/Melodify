@@ -260,6 +260,8 @@ class MainActivity : Activity() {
             if (shared.mediaItemCount > 0) {
                 exoPlayer = shared
                 shared.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, if (preservePitch) 1f else Math.pow(2.0, playbackPitch / 12.0).toFloat()))
+                shared.shuffleModeEnabled = shuffleEnabled
+                shared.repeatMode = repeatMode
                 currentStreamUrl = shared.currentMediaItem?.localConfiguration?.uri?.toString()
                 currentTrackTitle = PlaybackNotificationService.trackTitle
                 currentArtworkUrl = PlaybackNotificationService.trackArtworkUrl
@@ -766,6 +768,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 shuffleEnabled = !shuffleEnabled
                 exoPlayer?.shuffleModeEnabled = shuffleEnabled
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("shuffle_enabled", shuffleEnabled).apply()
                 render("NOW_PLAYING")
             }
         }
@@ -809,6 +812,7 @@ class MainActivity : Activity() {
                     else -> Player.REPEAT_MODE_OFF
                 }
                 exoPlayer?.repeatMode = repeatMode
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("repeat_mode", repeatMode).apply()
                 render("NOW_PLAYING")
             }
         }
@@ -1117,6 +1121,8 @@ class MainActivity : Activity() {
         created.setAudioAttributes(musicAudioAttributes, true)
         created.setHandleAudioBecomingNoisy(pauseOnHeadphoneDisconnect)
         created.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, if (preservePitch) 1f else Math.pow(2.0, playbackPitch / 12.0).toFloat()))
+        created.shuffleModeEnabled = shuffleEnabled
+        created.repeatMode = repeatMode
         created.setPauseAtEndOfMediaItems(!gaplessEnabled)
         created.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -2294,7 +2300,30 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 8, 0, 0))
-        content.addView(infoPanel("More playback controls", "Shuffle, repeat and playback speed are available in the player. Dedicated settings will be added here next."), margin(0, 16, 0, 0))
+        content.addView(text("PLAYBACK CONTROLS", 12f, accent, true), margin(0, 22, 0, 8))
+        content.addView(actionButton("Playback speed  ·  ${playbackSpeed}x").apply {
+            setOnClickListener { showPlaybackSpeedOptions() }
+        }, margin(0, 0, 0, 8))
+        content.addView(actionButton(if (shuffleEnabled) "✓  Shuffle: ON" else "Shuffle: OFF").apply {
+            setOnClickListener {
+                shuffleEnabled = !shuffleEnabled
+                exoPlayer?.shuffleModeEnabled = shuffleEnabled
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("shuffle_enabled", shuffleEnabled).apply()
+                render("SETTINGS")
+            }
+        }, margin(0, 0, 0, 8))
+        content.addView(actionButton("Repeat  ·  ${when (repeatMode) { Player.REPEAT_MODE_ONE -> "One"; Player.REPEAT_MODE_ALL -> "All"; else -> "Off" }}").apply {
+            setOnClickListener {
+                repeatMode = when (repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                exoPlayer?.repeatMode = repeatMode
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("repeat_mode", repeatMode).apply()
+                render("SETTINGS")
+            }
+        }, margin(0, 0, 0, 8))
     }
 
     private fun renderCustomisationSettings() {
@@ -2559,7 +2588,7 @@ class MainActivity : Activity() {
                 applyPlaybackParameters()
                 getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putFloat("playback_speed", playbackSpeed).apply()
                 dialog.dismiss()
-                render("NOW_PLAYING")
+                render(if (currentTab == "SETTINGS") "SETTINGS" else "NOW_PLAYING")
             }
             .setNegativeButton("Cancel", null)
             .show()
