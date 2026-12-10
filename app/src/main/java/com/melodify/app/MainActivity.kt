@@ -113,6 +113,14 @@ class MainActivity : Activity() {
     private val monoChannelMixer = ChannelMixingAudioProcessor()
     private val trackLoudnessProcessor = TrackLoudnessProcessor()
     private val stereoRotationProcessor = StereoRotationProcessor()
+    private val stereoEnhancementProcessor = StereoEnhancementProcessor()
+    private var crossfeedEnabled = false
+    private var crossfeedAmount = 35
+    private var stageEnabled = false
+    private var stageWidth = 120
+    private var fadeOnPauseResume = true
+    private var transitionFadeMs = 350
+    private var volumeAnimator: ValueAnimator? = null
     private var audioVisualizer: Visualizer? = null
     private var visualizerView: MiniVisualizerView? = null
     private var visualizerSessionId = 0
@@ -216,6 +224,16 @@ class MainActivity : Activity() {
         dynamicThemeEnabled = prefs.getBoolean("dynamic_theme", false)
         gaplessEnabled = prefs.getBoolean("gapless_playback", true)
         audioQualityPreference = prefs.getString("audio_quality_preference", "Balanced") ?: "Balanced"
+        crossfeedEnabled = prefs.getBoolean("fx_crossfeed", false)
+        crossfeedAmount = prefs.getInt("fx_crossfeed_amount", 35).coerceIn(0, 100)
+        stageEnabled = prefs.getBoolean("fx_stage", false)
+        stageWidth = prefs.getInt("fx_stage_width", 120).coerceIn(100, 160)
+        stereoEnhancementProcessor.crossfeedEnabled = crossfeedEnabled
+        stereoEnhancementProcessor.crossfeedAmount = crossfeedAmount
+        stereoEnhancementProcessor.stageEnabled = stageEnabled
+        stereoEnhancementProcessor.stageWidth = stageWidth
+        fadeOnPauseResume = prefs.getBoolean("transition_fade_pause", true)
+        transitionFadeMs = prefs.getInt("transition_fade_ms", 350).coerceIn(100, 1500)
         showVisualizer = prefs.getBoolean("show_visualizer", true)
         showLyrics = prefs.getBoolean("show_lyrics", true)
         keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
@@ -246,6 +264,10 @@ class MainActivity : Activity() {
         monoAudioEnabled = prefs.getBoolean("fx_mono_audio", false)
         evenOutSongsEnabled = prefs.getBoolean("fx_even_out_songs", false)
         trackLoudnessProcessor.enabled = evenOutSongsEnabled
+        stereoEnhancementProcessor.crossfeedEnabled = crossfeedEnabled
+        stereoEnhancementProcessor.crossfeedAmount = crossfeedAmount
+        stereoEnhancementProcessor.stageEnabled = stageEnabled
+        stereoEnhancementProcessor.stageWidth = stageWidth
         stereoRotationProcessor.enabled = eightDAudioEnabled
         stereoRotationProcessor.speed = eightDSpeed
         stereoRotationProcessor.depth = spatialDepth
@@ -1116,7 +1138,7 @@ class MainActivity : Activity() {
             ): androidx.media3.exoplayer.audio.AudioSink {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput && !monoAudioEnabled)
-                    .setAudioProcessors(arrayOf(monoChannelMixer, stereoRotationProcessor, trackLoudnessProcessor))
+                    .setAudioProcessors(arrayOf(monoChannelMixer, stereoRotationProcessor, stereoEnhancementProcessor, trackLoudnessProcessor))
                     .build()
             }
         }
@@ -1301,9 +1323,14 @@ class MainActivity : Activity() {
         exoPlayer?.setPlaybackParameters(androidx.media3.common.PlaybackParameters(playbackSpeed, pitch))
     }
 
-    private fun applyAdvancedPlayerVolume() {
+    private fun advancedVolumeTarget(): Float {
         val v = (appVolume / 100f).coerceIn(0f, 1f)
-        exoPlayer?.volume = if (exponentialVolumeEnabled) v * v else v
+        return if (exponentialVolumeEnabled) v * v else v
+    }
+
+    private fun applyAdvancedPlayerVolume() {
+        volumeAnimator?.cancel()
+        exoPlayer?.volume = advancedVolumeTarget()
     }
 
     private fun saveAudioEffectSettings() {
@@ -1315,7 +1342,9 @@ class MainActivity : Activity() {
             .putInt("fx_pitch", playbackPitch).putBoolean("fx_exp_volume", exponentialVolumeEnabled)
             .putInt("fx_app_volume", appVolume)
             .putBoolean("fx_mono_audio", monoAudioEnabled)
-            .putBoolean("fx_even_out_songs", evenOutSongsEnabled).apply()
+            .putBoolean("fx_even_out_songs", evenOutSongsEnabled)
+            .putBoolean("fx_crossfeed", crossfeedEnabled).putInt("fx_crossfeed_amount", crossfeedAmount)
+            .putBoolean("fx_stage", stageEnabled).putInt("fx_stage_width", stageWidth).apply()
         // Volatile processor settings update the current PCM stream immediately.
         stereoRotationProcessor.enabled = eightDAudioEnabled
         stereoRotationProcessor.speed = eightDSpeed
@@ -1353,6 +1382,32 @@ class MainActivity : Activity() {
         content.addView(actionButton(if (eightDAudioEnabled) "8D Audio  ON" else "8D Audio  OFF").apply { setOnClickListener { eightDAudioEnabled = !eightDAudioEnabled; saveAudioEffectSettings(); render("SETTINGS") } })
         content.addView(infoPanel("Spatial Audio", "Uses Android Virtualizer to widen the stereo image when the phone or audio route supports it. It is separate from 8D left-right rotation and does not provide head tracking or Dolby Atmos."), margin(0, 12, 0, 8))
         content.addView(actionButton(if (spatialAudioEnabled) "Spatial Audio  ON" else "Spatial Audio  OFF").apply { setOnClickListener { spatialAudioEnabled = !spatialAudioEnabled; saveAudioEffectSettings(); render("SETTINGS") } })
+        content.addView(infoPanel("Crossfeed", "Blends a filtered amount of the opposite stereo channel to reduce hard left/right headphone separation. Works on stereo PCM output."), margin(0, 12, 0, 8))
+        content.addView(actionButton(if (crossfeedEnabled) "Crossfeed  ON" else "Crossfeed  OFF").apply {
+            setOnClickListener { crossfeedEnabled = !crossfeedEnabled; saveAudioEffectSettings(); render("SETTINGS") }
+        })
+        content.addView(text("Crossfeed amount: $crossfeedAmount%", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
+        content.addView(SeekBar(this).apply {
+            max = 100; progress = crossfeedAmount
+            setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if (u) crossfeedAmount = v }
+                override fun onStartTrackingTouch(b: SeekBar?) {}
+                override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") }
+            })
+        })
+        content.addView(infoPanel("Stereo Stage", "Widens or narrows the stereo image using mid/side processing. Use moderate width to avoid phasey sound on some headphones."), margin(0, 12, 0, 8))
+        content.addView(actionButton(if (stageEnabled) "Stereo Stage  ON" else "Stereo Stage  OFF").apply {
+            setOnClickListener { stageEnabled = !stageEnabled; saveAudioEffectSettings(); render("SETTINGS") }
+        })
+        content.addView(text("Stage width: $stageWidth%", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
+        content.addView(SeekBar(this).apply {
+            max = 60; progress = stageWidth - 100
+            setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if (u) stageWidth = v + 100 }
+                override fun onStartTrackingTouch(b: SeekBar?) {}
+                override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") }
+            })
+        })
         content.addView(text("Rotation speed: $eightDSpeed", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
         content.addView(SeekBar(this).apply { max = 40; progress = eightDSpeed; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) eightDSpeed = v.coerceAtLeast(5) }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
         content.addView(text("Spatial depth: " + spatialDepth + "%", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
@@ -1409,8 +1464,39 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Paste an audio stream URL to start playing.", Toast.LENGTH_SHORT).show()
             return
         }
-        if (player.isPlaying) { player.pause(); nowPlayingLabel = "Paused" }
-        else { player.play(); nowPlayingLabel = "Playing: $currentTrackTitle" }
+        volumeAnimator?.cancel()
+        if (player.isPlaying) {
+            if (fadeOnPauseResume && transitionFadeMs > 0) {
+                val from = player.volume
+                volumeAnimator = ValueAnimator.ofFloat(from, 0f).apply {
+                    duration = transitionFadeMs.toLong()
+                    addUpdateListener { player.volume = it.animatedValue as Float }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            if (exoPlayer === player && player.isPlaying && player.volume <= 0.001f) {
+                                player.pause()
+                                nowPlayingLabel = "Paused"
+                                applyAdvancedPlayerVolume()
+                                updatePlaybackNotification()
+                            }
+                        }
+                    })
+                    start()
+                }
+            } else { player.pause(); nowPlayingLabel = "Paused" }
+        } else {
+            if (fadeOnPauseResume && transitionFadeMs > 0) {
+                val target = advancedVolumeTarget()
+                player.volume = 0f
+                player.play()
+                nowPlayingLabel = "Playing: $currentTrackTitle"
+                volumeAnimator = ValueAnimator.ofFloat(0f, target).apply {
+                    duration = transitionFadeMs.toLong()
+                    addUpdateListener { if (exoPlayer === player) player.volume = it.animatedValue as Float }
+                    start()
+                }
+            } else { player.play(); nowPlayingLabel = "Playing: $currentTrackTitle" }
+        }
         updatePlaybackNotification()
         if (currentTab == "SEARCH") render("SEARCH")
     }
@@ -1928,7 +2014,7 @@ class MainActivity : Activity() {
         content.addView(text("AUDIO QUALITY", 12f, accent, true))
         content.addView(text("Choose your preference", 26f, Color.WHITE, true), margin(0, 6, 0, 12))
         content.addView(infoPanel("Streaming source quality", "This saves your preferred quality mode. The music provider decides which stream formats and bitrates are available, so this setting cannot force a 320 kbps stream when the source does not offer one."), margin(0, 0, 0, 12))
-        listOf("Data saver", "Balanced", "High quality").forEach { option ->
+        listOf("Data saver", "Balanced", "High quality", "Lossless preference").forEach { option ->
             content.addView(actionButton((if (audioQualityPreference == option) "✓  " else "") + option).apply {
                 setOnClickListener {
                     audioQualityPreference = option
@@ -1939,6 +2025,7 @@ class MainActivity : Activity() {
             }, margin(0, 0, 0, 8))
         }
         content.addView(infoPanel("Current selection", audioQualityPreference))
+        content.addView(infoPanel("Provider compatibility", "Melodify stores this quality preference. The selected catalogue must expose a matching stream; this does not re-encode audio or invent a lossless source. Lossless is used only if the active provider actually supplies a lossless stream."))
     }
 
     private fun renderTransitionSettings() {
@@ -1956,7 +2043,27 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 0, 0, 12))
-        content.addView(infoPanel("Crossfade", "Not enabled yet. A true crossfade needs overlapping playback of two tracks; this control is not presented as working until that playback path is implemented."))
+        content.addView(infoPanel("Fade on pause / resume", "Smoothly fades the current player volume down before pausing and fades up after resuming. This is a transport fade, not a two-track crossfade."))
+        content.addView(actionButton(if (fadeOnPauseResume) "Fade on pause / resume  ON" else "Fade on pause / resume  OFF").apply {
+            setOnClickListener {
+                fadeOnPauseResume = !fadeOnPauseResume
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("transition_fade_pause", fadeOnPauseResume).apply()
+                render("SETTINGS")
+            }
+        }, margin(0, 0, 0, 10))
+        content.addView(text("Fade duration: $transitionFadeMs ms", 14f, Color.WHITE, true), margin(0, 4, 0, 2))
+        content.addView(SeekBar(this).apply {
+            max = 1400; progress = transitionFadeMs - 100
+            setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if (u) transitionFadeMs = v + 100 }
+                override fun onStartTrackingTouch(b: SeekBar?) {}
+                override fun onStopTrackingTouch(b: SeekBar?) {
+                    getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("transition_fade_ms", transitionFadeMs).apply()
+                    render("SETTINGS")
+                }
+            })
+        })
+        content.addView(infoPanel("Track-to-track Crossfade", "Not active yet. True crossfade requires two overlapping player instances and stream preloading. Melodify will not show it as enabled until that playback path is implemented."))
     }
 
     private fun renderAudioLabSettings() {
