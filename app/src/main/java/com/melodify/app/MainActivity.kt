@@ -1797,7 +1797,27 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 10, 0, 0))
-        content.addView(infoPanel("Background playback & notifications", "Music playback and lock-screen media controls remain managed by the foreground playback service. These essential controls are not disabled by this page."), margin(0, 16, 0, 0))
+        val notificationsEnabled = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+        content.addView(text("NOTIFICATIONS", 12f, accent, true), margin(0, 22, 0, 8))
+        content.addView(infoPanel(
+            if (notificationsEnabled) "Notifications enabled" else "Notifications blocked",
+            if (notificationsEnabled) "Android currently allows Melodify notifications. Lock-screen visibility can still be controlled separately in system settings."
+            else "Android currently blocks Melodify notifications. Enable them in system settings to see playback controls and track information."
+        ))
+        content.addView(actionButton("Open notification settings").apply {
+            setOnClickListener {
+                val settingsIntent = if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                } else {
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:$packageName"))
+                }
+                runCatching { startActivity(settingsIntent) }
+                    .onFailure { Toast.makeText(this@MainActivity, "Unable to open notification settings", Toast.LENGTH_SHORT).show() }
+            }
+        }, margin(0, 10, 0, 0))
+        content.addView(infoPanel("Background playback", "Music playback and lock-screen media controls remain managed by the foreground playback service. Android notification permission and lock-screen privacy settings can affect what is shown."), margin(0, 12, 0, 0))
     }
 
     private fun renderNowPlayingSettings() {
