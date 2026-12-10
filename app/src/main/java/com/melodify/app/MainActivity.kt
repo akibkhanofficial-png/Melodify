@@ -2350,12 +2350,44 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 10, 0, 0))
-        content.addView(actionButton("Change Accent Colour").apply {
+        content.addView(actionButton("Choose Accent Colour").apply {
             setOnClickListener {
-                accentIndex = (accentIndex + 1) % accentChoices.size
-                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("accent_index", accentIndex).apply()
-                applyPalette()
-                render("SETTINGS")
+                val names = arrayOf("Violet", "Teal", "Rose", "Amber")
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Accent colour")
+                    .setSingleChoiceItems(names, accentIndex) { dialog, which ->
+                        accentIndex = which
+                        getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("accent_index", accentIndex).apply()
+                        applyPalette()
+                        dialog.dismiss()
+                        render("SETTINGS")
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }, margin(0, 10, 0, 0))
+        content.addView(actionButton("Reset appearance").apply {
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Reset appearance?")
+                    .setMessage("Restore Dark theme, Violet accent, Normal text size and turn off dynamic album colours?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Reset") { _, _ ->
+                        lightTheme = false
+                        dynamicThemeEnabled = false
+                        accentIndex = 0
+                        fontSizePreference = "Normal"
+                        uiFontScale = 1.0f
+                        getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
+                            .putBoolean("light_theme", false)
+                            .putBoolean("dynamic_theme", false)
+                            .putInt("accent_index", 0)
+                            .putString("font_size_preference", "Normal")
+                            .apply()
+                        applyPalette()
+                        render("SETTINGS")
+                    }
+                    .show()
             }
         }, margin(0, 10, 0, 0))
         content.addView(text("FONT SIZE", 12f, accent, true), margin(0, 22, 0, 8))
