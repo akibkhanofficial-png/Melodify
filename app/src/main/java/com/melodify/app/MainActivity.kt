@@ -147,6 +147,7 @@ class MainActivity : Activity() {
     private var audioQualityJioSaavn = "Use global"
     private var audioQualityAudius = "Use global"
     private var activeSourceFormat = "Play a track to detect its source format."
+    private var activeSourceFormat = "Play a track to detect its source format."
     private var audioOutputCallback: android.media.AudioDeviceCallback? = null
     private var eqEditorTab = "Graph"
     private var eqPreamp = 0
@@ -1156,6 +1157,26 @@ class MainActivity : Activity() {
                     checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     startAudioVisualizer(audioSessionId)
                 }
+            }
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val audioFormats = tracks.groups
+                    .filter { it.type == C.TRACK_TYPE_AUDIO }
+                    .flatMap { group ->
+                        (0 until group.length).filter { group.isTrackSelected(it) }
+                            .map { group.getTrackFormat(it) }
+                    }
+                val format = audioFormats.firstOrNull()
+                activeSourceFormat = if (format == null) {
+                    "Audio format not reported yet."
+                } else {
+                    buildList {
+                        if (format.sampleRate > 0) add("${format.sampleRate / 1000.0} kHz")
+                        if (format.channelCount > 0) add(if (format.channelCount == 1) "Mono" else "${format.channelCount} channels")
+                        if (format.bitrate > 0) add("${format.bitrate / 1000} kbps")
+                        if (format.sampleMimeType != null) add(format.sampleMimeType!!)
+                    }.joinToString(" · ").ifBlank { "Source format unavailable" }
+                }
+                if (audioPassPage && currentTab == "SETTINGS") runOnUiThread { render("SETTINGS") }
             }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 val audioFormats = tracks.groups
@@ -2473,6 +2494,7 @@ class MainActivity : Activity() {
             setOnClickListener { render("SETTINGS") }
         }, margin(0, 8, 0, 0))
         content.addView(text("OUTPUT CAPABILITIES", 12f, muted, true), margin(0, 20, 0, 8))
+        content.addView(infoPanel("Currently playing source format", activeSourceFormat), margin(0, 0, 0, 8))
         content.addView(infoPanel("Currently playing source format", activeSourceFormat), margin(0, 0, 0, 8))
         content.addView(infoPanel("Reported sample rates", rateText), margin(0, 0, 0, 8))
         content.addView(infoPanel("Reported PCM formats", encodingText), margin(0, 0, 0, 8))
