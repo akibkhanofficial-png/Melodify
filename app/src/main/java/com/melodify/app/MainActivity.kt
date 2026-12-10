@@ -2368,14 +2368,29 @@ class MainActivity : Activity() {
         val supportsPcm32 = android.media.AudioFormat.ENCODING_PCM_32BIT in encodings ||
             android.media.AudioFormat.ENCODING_PCM_FLOAT in encodings
         val rateText = if (rates.isNotEmpty()) rates.joinToString(" / ") { "${it / 1000} kHz" } else "Not reported by Android"
+        val encodingText = encodings.mapNotNull { encoding ->
+            when (encoding) {
+                android.media.AudioFormat.ENCODING_PCM_8BIT -> "PCM 8-bit"
+                android.media.AudioFormat.ENCODING_PCM_16BIT -> "PCM 16-bit"
+                android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> "PCM 24-bit"
+                android.media.AudioFormat.ENCODING_PCM_32BIT -> "PCM 32-bit"
+                android.media.AudioFormat.ENCODING_PCM_FLOAT -> "32-bit float"
+                else -> null
+            }
+        }.distinct().joinToString(" / ").ifBlank { "Not reported by Android" }
+        val deviceName = activeCandidate?.productName?.toString()?.takeIf { it.isNotBlank() }
         val deviceText = when {
-            usbDac != null -> "USB audio device detected"
-            wired != null -> "Wired headphones detected · DAC capability not confirmed"
+            usbDac != null -> "USB audio device detected" + (deviceName?.let { " · $it" } ?: "")
+            wired != null -> "Wired headphones detected · DAC capability not confirmed" + (deviceName?.let { " · $it" } ?: "")
             else -> "Not connected\nPlug in a USB DAC / connect your headphones."
         }
         content.addView(infoPanel("STATUS", deviceText))
+        content.addView(actionButton("↻ Refresh output detection").apply {
+            setOnClickListener { render("SETTINGS") }
+        }, margin(0, 8, 0, 0))
         content.addView(text("OUTPUT CAPABILITIES", 12f, muted, true), margin(0, 20, 0, 8))
         content.addView(infoPanel("Reported sample rates", rateText), margin(0, 0, 0, 8))
+        content.addView(infoPanel("Reported PCM formats", encodingText), margin(0, 0, 0, 8))
         content.addView(infoPanel("32-bit PCM support", if (supportsPcm32) "Device reports PCM 32-bit / float support" else "Not reported by the connected output"), margin(0, 0, 0, 8))
         content.addView(text("OPTIONS", 12f, muted, true), margin(0, 18, 0, 8))
 
@@ -2416,6 +2431,7 @@ class MainActivity : Activity() {
             "Disabled until a dedicated resampling audio processor is integrated into the playback pipeline.", false)
         option("Bit-perfect passthrough", "pass_bitperfect", false,
             "Disabled: shared Android mixer processing prevents a bit-perfect guarantee.", false)
+        content.addView(infoPanel("Android-managed routing", "The app can inspect output capabilities, but Android AudioPolicy chooses the active route. This page does not claim to force a DAC or bypass the shared mixer."))
         content.addView(infoPanel("Current playback path", "Melodify currently plays through ExoPlayer and Android's shared audio path. Output capabilities refresh when a device is connected or removed. USB routing remains controlled by Android; unsupported exclusive and bit-perfect modes are not active."), margin(0, 14, 0, 0))
     }
 
