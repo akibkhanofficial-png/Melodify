@@ -13,7 +13,7 @@ import kotlin.math.sqrt
  */
 class TrackLoudnessProcessor : BaseAudioProcessor() {
     @Volatile var enabled: Boolean = false
-    private var smoothedGain = 1f
+    private var smoothedGain = 1.0
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         return when (inputAudioFormat.encoding) {
