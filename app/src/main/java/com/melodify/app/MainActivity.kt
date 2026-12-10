@@ -131,6 +131,8 @@ class MainActivity : Activity() {
     private var eqEnabled = true
     private var audioPassPage = false
     private var transitionPage = false
+    private var audioQualityPage = false
+    private var audioQualityPreference = "Balanced"
     private var audioOutputCallback: android.media.AudioDeviceCallback? = null
     private var eqEditorTab = "Graph"
     private var eqPreamp = 0
@@ -206,6 +208,7 @@ class MainActivity : Activity() {
         playbackSpeed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.75f, 2.0f)
         dynamicThemeEnabled = prefs.getBoolean("dynamic_theme", false)
         gaplessEnabled = prefs.getBoolean("gapless_playback", true)
+        audioQualityPreference = prefs.getString("audio_quality_preference", "Balanced") ?: "Balanced"
         showVisualizer = prefs.getBoolean("show_visualizer", true)
         showLyrics = prefs.getBoolean("show_lyrics", true)
         keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
@@ -1635,6 +1638,10 @@ class MainActivity : Activity() {
                 content.addView(actionButton(item.second + "   ›").apply {
                     setOnClickListener {
                         settingsSection = item.first
+                        audioPassPage = false
+                        audioQualityPage = false
+                        transitionPage = false
+                        audioEffectPage = false
                         render("SETTINGS")
                     }
                 }, margin(0, 0, 0, 10))
@@ -1646,6 +1653,10 @@ class MainActivity : Activity() {
         content.addView(actionButton("‹  All Settings").apply {
             setOnClickListener {
                 settingsSection = ""
+                audioPassPage = false
+                audioQualityPage = false
+                transitionPage = false
+                audioEffectPage = false
                 render("SETTINGS")
             }
         }, margin(0, 0, 0, 16))
@@ -1869,6 +1880,26 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renderAudioQualitySettings() {
+        content.addView(actionButton("‹  Audio Lab").apply {
+            setOnClickListener { audioQualityPage = false; render("SETTINGS") }
+        }, margin(0, 0, 0, 14))
+        content.addView(text("AUDIO QUALITY", 12f, accent, true))
+        content.addView(text("Choose your preference", 26f, Color.WHITE, true), margin(0, 6, 0, 12))
+        content.addView(infoPanel("Streaming source quality", "This saves your preferred quality mode. The music provider decides which stream formats and bitrates are available, so this setting cannot force a 320 kbps stream when the source does not offer one."), margin(0, 0, 0, 12))
+        listOf("Data saver", "Balanced", "High quality").forEach { option ->
+            content.addView(actionButton((if (audioQualityPreference == option) "✓  " else "") + option).apply {
+                setOnClickListener {
+                    audioQualityPreference = option
+                    getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
+                        .putString("audio_quality_preference", audioQualityPreference).apply()
+                    render("SETTINGS")
+                }
+            }, margin(0, 0, 0, 8))
+        }
+        content.addView(infoPanel("Current selection", audioQualityPreference))
+    }
+
     private fun renderTransitionSettings() {
         content.addView(actionButton("‹  Audio Lab").apply {
             setOnClickListener { transitionPage = false; render("SETTINGS") }
@@ -1892,8 +1923,12 @@ class MainActivity : Activity() {
             renderAudioPassSettings()
             return
         }
+        if (audioQualityPage) { renderAudioQualitySettings(); return }
         if (transitionPage) { renderTransitionSettings(); return }
         if (audioEffectPage) { renderAudioEffectSettings(); return }
+        content.addView(actionButton("Audio Quality  ›").apply {
+            setOnClickListener { audioQualityPage = true; render("SETTINGS") }
+        }, margin(0, 0, 0, 10))
         content.addView(actionButton("Transition  ›").apply {
             setOnClickListener { transitionPage = true; render("SETTINGS") }
         }, margin(0, 0, 0, 10))
