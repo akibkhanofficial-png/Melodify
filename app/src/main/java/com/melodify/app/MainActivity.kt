@@ -977,7 +977,10 @@ class MainActivity : Activity() {
                         } else htmlUnescape(more.optString("singers", "Artist unavailable"))
                         val album = htmlUnescape(more.optString("album", ""))
                         val duration = more.optString("duration", "0").toIntOrNull() ?: 0
-                        val streamUrl = decryptSaavnUrl(encrypted) ?: continue
+                        val decryptedUrl = decryptSaavnUrl(encrypted) ?: continue
+                        val has320 = more.optString("320kbps").equals("true", ignoreCase = true)
+                        val requestedKbps = preferredSaavnKbps(has320)
+                        val streamUrl = resolveSaavnRendition(decryptedUrl, requestedKbps)
                         val imageArray = item.optJSONArray("image")
                         val artworkUrl = imageArray?.optJSONObject(imageArray.length() - 1)?.optString("url")
                             ?.takeIf { it.startsWith("http") }
@@ -1104,6 +1107,39 @@ class MainActivity : Activity() {
         val decoded = android.util.Base64.decode(encrypted.trim(), android.util.Base64.DEFAULT)
         cipher.doFinal(decoded).toString(Charsets.UTF_8).trim()
     }.getOrNull()?.takeIf { it.startsWith("http") }
+
+    private fun preferredSaavnKbps(has320: Boolean): Int {
+        val selected = if (audioQualityJioSaavn == "Use global") audioQualityPreference else audioQualityJioSaavn
+        return when {
+            selected.startsWith("Low") -> 96
+            selected.startsWith("Medium") -> 160
+            selected.startsWith("High") || selected.startsWith("Lossless") ->
+                if (has320) 320 else 160
+            else -> if (has320) 320 else 160
+        }
+    }
+
+    // JioSaavn exposes AAC renditions beside the decrypted file URL. Probe the
+    // requested variant before queueing it so a missing CDN rendition falls back safely.
+    private fun resolveSaavnRendition(given: String, requestedKbps: Int): String {
+        val pattern = Regex("_ (12|48|96|160|320)".replace(" ", "") + "\\.(mp4|m4a|aac|mp3)(?=[?#]|$)", RegexOption.IGNORE_CASE)
+        val match = pattern.find(given) ?: return given
+        val offered = match.groupValues[1].toIntOrNull() ?: return given
+        if (offered == requestedKbps) return given
+        val candidate = given.replaceRange(match.range, "_$requestedKbps.${match.groupValues[2]}")
+        val available = runCatching {
+            val connection = URL(candidate).openConnection() as HttpURLConnection
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 6000
+            connection.readTimeout = 6000
+            connection.setRequestProperty("Range", "bytes=0-1")
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/134.0.0.0 Mobile Safari/537.36")
+            val code = connection.responseCode
+            connection.disconnect()
+            code in 200..299
+        }.getOrDefault(false)
+        return if (available) candidate else given
+    }
 
     private fun htmlUnescape(value: String): String = value
         .replace("&quot;", "\"")
