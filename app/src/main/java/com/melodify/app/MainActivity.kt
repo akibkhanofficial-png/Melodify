@@ -47,6 +47,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.ExoPlayer
 import org.json.JSONObject
@@ -1242,8 +1243,11 @@ class MainActivity : Activity() {
             .setReadTimeoutMs(30000)
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(mapOf("Accept" to "*/*"))
+        // Route HTTP(S) streams through the configured HTTP source, while also
+        // supporting content:// and file:// URIs used by on-device music.
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
-            .setDataSourceFactory(httpFactory)
+            .setDataSourceFactory(dataSourceFactory)
         val created = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
