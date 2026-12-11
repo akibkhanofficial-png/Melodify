@@ -1236,6 +1236,9 @@ class MainActivity : Activity() {
             ): androidx.media3.exoplayer.audio.AudioSink {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
+                    // Restore only the track loudness processor first. The mono mixer
+                    // and stereo processors remain bypassed until independently verified.
+                    .setAudioProcessors(arrayOf(trackLoudnessProcessor))
                     .build()
             }
         }
