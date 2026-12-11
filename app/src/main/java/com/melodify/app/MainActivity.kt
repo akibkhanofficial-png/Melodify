@@ -1312,12 +1312,25 @@ class MainActivity : Activity() {
             override fun onPlayerError(error: PlaybackException) {
                 nowPlayingLabel = "Playback error"
                 if (currentTab == "SEARCH") render("SEARCH")
-                Toast.makeText(this@MainActivity, "Playback failed: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
+                val cause = generateSequence<Throwable>(error) { it.cause }
+                    .take(4).joinToString(" | ") { it.javaClass.simpleName + ": " + (it.message ?: "") }
+                Toast.makeText(this@MainActivity, "Playback failed: ${error.errorCodeName} | $cause", Toast.LENGTH_LONG).show()
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) nowPlayingLabel = "Playing: $currentTrackTitle"
-                else if (playbackState == Player.STATE_BUFFERING) nowPlayingLabel = "Buffering..."
-                else if (playbackState == Player.STATE_ENDED) nowPlayingLabel = "Playback finished"
+                val player = exoPlayer
+                if (playbackState == Player.STATE_READY) {
+                    nowPlayingLabel = "Playing: $currentTrackTitle"
+                    val audioGroups = player?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_AUDIO }.orEmpty()
+                    val selectedAudio = audioGroups.sumOf { group -> (0 until group.length).count { group.isTrackSelected(it) } }
+                    val uri = player?.currentMediaItem?.localConfiguration?.uri?.toString() ?: "no-uri"
+                    val diagnostic = "READY | audioTracks=$selectedAudio | session=${player?.audioSessionId ?: 0} | volume=${player?.volume ?: -1f} | isPlaying=${player?.isPlaying ?: false} | uri=${uri.take(90)}"
+                    Toast.makeText(this@MainActivity, diagnostic, Toast.LENGTH_LONG).show()
+                } else if (playbackState == Player.STATE_BUFFERING) {
+                    nowPlayingLabel = "Buffering..."
+                } else if (playbackState == Player.STATE_ENDED) {
+                    nowPlayingLabel = "Playback finished"
+                    Toast.makeText(this@MainActivity, "Playback ended.", Toast.LENGTH_SHORT).show()
+                }
             }
         })
         exoPlayer = created
