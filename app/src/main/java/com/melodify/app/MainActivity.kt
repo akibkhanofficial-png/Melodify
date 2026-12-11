@@ -3025,7 +3025,11 @@ class MainActivity : Activity() {
         val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM_ID)
         val sort = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
         runCatching {
-            contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC}!=0", null, sort)?.use { cursor ->
+            // Include audio files in Downloads as well as tracks tagged as music.
+            // Android does not consistently set IS_MUSIC for files saved by browsers
+            // or other download apps.
+            val selection = "(${MediaStore.Audio.Media.IS_MUSIC}!=0) OR (${MediaStore.Audio.Media.MIME_TYPE} LIKE 'audio/%')"
+            contentResolver.query(collection, projection, selection, null, sort)?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                 val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                 val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
