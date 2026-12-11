@@ -2898,8 +2898,9 @@ class MainActivity : Activity() {
             }
         }
         settingsEditor.apply()
-        Toast.makeText(this, "Backup restored. Reopen the app to apply all settings.", Toast.LENGTH_LONG).show()
-        render("LIBRARY")
+        Toast.makeText(this, "Backup restored. Applying settings…", Toast.LENGTH_SHORT).show()
+        // Reload restored preferences while reconnecting to the foreground playback service.
+        recreate()
     }
 
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
