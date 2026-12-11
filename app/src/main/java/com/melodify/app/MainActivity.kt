@@ -46,6 +46,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.ExoPlayer
 import org.json.JSONObject
 import org.json.JSONArray
@@ -1034,45 +1036,80 @@ class MainActivity : Activity() {
     }
 
     private fun searchAudiusCatalog(term: String, results: LinearLayout, filter: String = "All") {
-        try {
-            val encoded = URLEncoder.encode(term, "UTF-8").replace("+", "%20")
-            val endpoint = "https://api.audius.co/v1/tracks/search?query=$encoded&limit=20&app_name=Melodify"
-            val connection = URL(endpoint).openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 12000
-            connection.readTimeout = 15000
-            connection.setRequestProperty("Accept", "application/json")
-            val response = connection.inputStream.bufferedReader().use { it.readText() }
-            connection.disconnect()
-            val array = JSONObject(response).optJSONArray("data")
-            runOnUiThread {
-                if (array != null && array.length() > 0) {
-                    results.addView(text("AUDIUS • ENGLISH & INDEPENDENT ARTISTS", 10f, accent, true), margin(0, 12, 0, 9))
-                    for (i in 0 until array.length()) {
-                        val item = array.optJSONObject(i) ?: continue
-                        val id = item.optString("id", "")
-                        val streamable = item.optBoolean("isStreamable", true)
-                        if (id.isBlank() || !streamable) continue
-                        val title = item.optString("title", "Unknown track")
-                        val artist = item.optJSONObject("user")?.optString("name", "Independent artist") ?: "Independent artist"
-                        val duration = item.optInt("duration", 0)
-                        val artwork = item.optJSONObject("artwork")
-                        val artworkUrl = artwork?.optString("480x480")?.takeIf { it.startsWith("http") }
-                            ?: artwork?.optString("150x150")?.takeIf { it.startsWith("http") }
-                        val track = Track(title, artist, "https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify", "Audius", artworkUrl)
-                        if (filter == "All" || filter == "Songs") {
-                            queueTracks.add(track)
-                            results.addView(trackResultRow(title, artist, formatDuration(duration), "Audius", "", artworkUrl) { playQueuedTrack(track) }, margin(0, 0, 0, 9))
+        // Always do network work off the UI thread. This also keeps Audius-only
+        // searches responsive when JioSaavn is switched off.
+        Thread {
+            try {
+                val encoded = URLEncoder.encode(term, "UTF-8").replace("+", "%20")
+                val endpoint = "https://api.audius.co/v1/tracks/search?query=$encoded&limit=20&app_name=Melodify"
+                val connection = URL(endpoint).openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 12000
+                connection.readTimeout = 15000
+                connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty("User-Agent", "Melodify Android Music Player")
+                val responseCode = connection.responseCode
+                if (responseCode !in 200..299) {
+                    connection.disconnect()
+                    throw IllegalStateException("Audius HTTP $responseCode")
+                }
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val array = JSONObject(response).optJSONArray("data")
+                val parsedTracks = mutableListOf<Pair<Track, Int>>()
+                if (array != null) for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val id = item.optString("id", "")
+                    val streamable = item.optBoolean("isStreamable",
+                        item.optBoolean("is_streamable", true))
+                    if (id.isBlank() || !streamable) continue
+                    val title = item.optString("title", "Unknown track")
+                    val artist = item.optJSONObject("user")?.optString("name", "Independent artist")
+                        ?.takeIf { it.isNotBlank() } ?: "Independent artist"
+                    val duration = item.optInt("duration", 0)
+                    val artwork = item.optJSONObject("artwork")
+                    val artworkUrl = artwork?.optString("480x480")?.takeIf { it.startsWith("http") }
+                        ?: artwork?.optString("150x150")?.takeIf { it.startsWith("http") }
+                    val track = Track(title, artist,
+                        "https://api.audius.co/v1/tracks/$id/stream?app_name=Melodify",
+                        "Audius", artworkUrl)
+                    if (filter == "All" || filter == "Songs") parsedTracks.add(track to duration)
+                }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        if (parsedTracks.isNotEmpty()) {
+                            results.addView(text("AUDIUS • ENGLISH & INDEPENDENT ARTISTS", 10f, accent, true),
+                                margin(0, 12, 0, 9))
+                            for ((track, duration) in parsedTracks) {
+                                queueTracks.add(track)
+                                results.addView(trackResultRow(track.title, track.artist,
+                                    formatDuration(duration), "Audius", "", track.artworkUrl) {
+                                    playQueuedTrack(track)
+                                }, margin(0, 0, 0, 9))
+                            }
+                        } else if (queueTracks.isEmpty()) {
+                            results.addView(infoPanel("No playable tracks found",
+                                "Try another spelling or artist name."))
+                        } else {
+                            results.addView(text("Audius: no matching tracks", 11f, muted, false),
+                                margin(0, 8, 0, 4))
                         }
                     }
                 }
-                if (results.childCount == 0) results.addView(infoPanel("No playable tracks found", "Try another spelling or artist name."))
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val detail = e.message?.take(90) ?: "Network or catalogue error"
+                        results.addView(text("Audius unavailable • $detail", 11f, muted, false),
+                            margin(0, 8, 0, 4))
+                        if (queueTracks.isEmpty()) {
+                            results.addView(infoPanel("Music sources unavailable",
+                                "Check your internet and try again."))
+                        }
+                    }
+                }
             }
-        } catch (e: Exception) {
-            runOnUiThread {
-                if (results.childCount == 0) results.addView(infoPanel("Music sources unavailable", "Check your internet and try again."))
-            }
-        }
+        }.start()
     }
 
     private fun trackResultRow(title: String, artist: String, duration: String, source: String, album: String, artworkUrl: String? = null, onPlay: () -> Unit): View {
@@ -1199,7 +1236,17 @@ class MainActivity : Activity() {
                     .build()
             }
         }
-        val created = ExoPlayer.Builder(this, renderersFactory).build()
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("Melodify Android Music Player")
+            .setConnectTimeoutMs(15000)
+            .setReadTimeoutMs(30000)
+            .setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(mapOf("Accept" to "*/*"))
+        val mediaSourceFactory = DefaultMediaSourceFactory(this)
+            .setDataSourceFactory(httpFactory)
+        val created = ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
         val musicAudioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -1259,7 +1306,7 @@ class MainActivity : Activity() {
             override fun onPlayerError(error: PlaybackException) {
                 nowPlayingLabel = "Playback error"
                 if (currentTab == "SEARCH") render("SEARCH")
-                Toast.makeText(this@MainActivity, "Could not play this track. Try another result.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Playback failed: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) nowPlayingLabel = "Playing: $currentTrackTitle"
