@@ -1508,8 +1508,14 @@ class MainActivity : Activity() {
     }
 
     private fun advancedVolumeTarget(): Float {
-        val v = (appVolume / 100f).coerceIn(0f, 1f)
-        return if (exponentialVolumeEnabled) v * v else v
+        val appGain = (appVolume / 100f).coerceIn(0f, 1f)
+        val shapedAppGain = if (exponentialVolumeEnabled) appGain * appGain else appGain
+        val peakEqBoost = if (eqEnabled && autoPreampEnabled) {
+            eqNodes.filter { it.enabled }.maxOfOrNull { it.gain.coerceAtLeast(0f) } ?: 0f
+        } else 0f
+        val eqAttenuationDb = (eqPreamp - peakEqBoost).coerceIn(-24f, 0f)
+        val eqGain = Math.pow(10.0, eqAttenuationDb.toDouble() / 20.0).toFloat()
+        return (shapedAppGain * eqGain).coerceIn(0f, 1f)
     }
 
     private fun applyAdvancedPlayerVolume() {
@@ -2142,12 +2148,9 @@ class MainActivity : Activity() {
      * enabled EQ boost to leave headroom and avoid digital clipping.
      */
     private fun applyEqPreamp() {
-        val player = exoPlayer ?: return
-        val peakBoost = if (eqEnabled && autoPreampEnabled) {
-            eqNodes.filter { it.enabled }.maxOfOrNull { it.gain.coerceAtLeast(0f) } ?: 0f
-        } else 0f
-        val effectiveDb = (eqPreamp - peakBoost).coerceIn(-24f, 0f)
-        player.volume = Math.pow(10.0, (effectiveDb / 20.0).toDouble()).toFloat().coerceIn(0f, 1f)
+        // Keep EQ headroom attenuation in the same output-gain calculation as app volume.
+        // A separate player.volume assignment would be overwritten by applyAdvancedPlayerVolume().
+        applyAdvancedPlayerVolume()
     }
 
     private fun syncEqNodesToDevice() {
