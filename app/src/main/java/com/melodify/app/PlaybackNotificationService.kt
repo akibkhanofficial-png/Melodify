@@ -1,6 +1,9 @@
 package com.melodify.app
 
 import android.app.Notification
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -42,6 +45,7 @@ class PlaybackNotificationService : Service() {
     }
 
     private var playerListener: Player.Listener? = null
+    private var skipFadeAnimator: ValueAnimator? = null
     private var attachedPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var notificationArtwork: Bitmap? = null
@@ -77,14 +81,8 @@ class PlaybackNotificationService : Service() {
                     updateMediaSession()
                     refreshNotification()
                 }
-                override fun onSkipToNext() {
-                    sharedPlayer?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
-                    refreshNotification()
-                }
-                override fun onSkipToPrevious() {
-                    sharedPlayer?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() }
-                    refreshNotification()
-                }
+                override fun onSkipToNext() { skipWithFade(true) }
+                override fun onSkipToPrevious() { skipWithFade(false) }
                 override fun onStop() {
                     sharedPlayer?.pause()
                     refreshNotification()
@@ -111,14 +109,8 @@ class PlaybackNotificationService : Service() {
                 else timerHandler.removeCallbacks(mediaProgressRunnable)
                 refreshNotification()
             }
-            ACTION_NEXT -> {
-                sharedPlayer?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
-                refreshNotification()
-            }
-            ACTION_PREVIOUS -> {
-                sharedPlayer?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() }
-                refreshNotification()
-            }
+            ACTION_NEXT -> skipWithFade(true)
+            ACTION_PREVIOUS -> skipWithFade(false)
             ACTION_STOP -> {
                 timerHandler.removeCallbacks(sleepTimerRunnable)
                 sleepTimerEndAtMillis = 0L
@@ -146,6 +138,48 @@ class PlaybackNotificationService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    /** Keep notification/lock-screen skips consistent with the in-app transition fade. */
+    private fun skipWithFade(forward: Boolean) {
+        val player = sharedPlayer ?: return
+        val hasTarget = if (forward) player.hasNextMediaItem() else player.hasPreviousMediaItem()
+        if (!hasTarget) { refreshNotification(); return }
+        skipFadeAnimator?.cancel()
+        val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
+        val fadeEnabled = prefs.getBoolean("transition_fade_pause", true)
+        val fadeMs = prefs.getInt("transition_fade_ms", 350).coerceIn(0, 1500)
+        val appVolume = prefs.getInt("fx_app_volume", 100).coerceIn(0, 100) / 100f
+        val targetVolume = if (prefs.getBoolean("fx_exp_volume", false)) appVolume * appVolume else appVolume
+        val wasPlaying = player.playWhenReady
+        fun seekAndRestore() {
+            if (forward) player.seekToNextMediaItem() else player.seekToPreviousMediaItem()
+            player.volume = targetVolume
+            refreshNotification()
+        }
+        if (!fadeEnabled || fadeMs <= 0 || !wasPlaying) { seekAndRestore(); return }
+        val startVolume = player.volume
+        skipFadeAnimator = ValueAnimator.ofFloat(startVolume, 0f).apply {
+            duration = (fadeMs / 2L).coerceAtLeast(50L)
+            addUpdateListener { if (sharedPlayer === player) player.volume = it.animatedValue as Float }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (cancelled || sharedPlayer !== player) return
+                    if (forward) player.seekToNextMediaItem() else player.seekToPreviousMediaItem()
+                    skipFadeAnimator = ValueAnimator.ofFloat(0f, targetVolume).apply {
+                        duration = (fadeMs / 2L).coerceAtLeast(50L)
+                        addUpdateListener { if (sharedPlayer === player) player.volume = it.animatedValue as Float }
+                        addListener(object : AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: Animator) { refreshNotification() }
+                        })
+                        start()
+                    }
+                }
+            })
+            start()
+        }
     }
 
     private fun attachPlayerListener() {
@@ -289,6 +323,8 @@ class PlaybackNotificationService : Service() {
     override fun onDestroy() {
         timerHandler.removeCallbacks(sleepTimerRunnable)
         timerHandler.removeCallbacks(mediaProgressRunnable)
+        skipFadeAnimator?.cancel()
+        skipFadeAnimator = null
         sleepTimerEndAtMillis = 0L
         attachedPlayer?.let { player -> playerListener?.let { player.removeListener(it) } }
         playerListener = null
