@@ -1137,8 +1137,8 @@ class MainActivity : Activity() {
     private fun preferredSaavnKbps(has320: Boolean): Int {
         val selected = if (audioQualityJioSaavn == "Use global") audioQualityPreference else audioQualityJioSaavn
         return when {
-            selected.startsWith("Low") -> 96
-            selected.startsWith("Medium") -> 160
+            selected.startsWith("Low") -> 128
+            selected.startsWith("Medium") -> 256
             selected.startsWith("High") || selected.startsWith("Lossless") ->
                 if (has320) 320 else 160
             else -> if (has320) 320 else 160
@@ -1148,7 +1148,7 @@ class MainActivity : Activity() {
     // JioSaavn exposes AAC renditions beside the decrypted file URL. Probe the
     // requested variant before queueing it so a missing CDN rendition falls back safely.
     private fun resolveSaavnRendition(given: String, requestedKbps: Int): String {
-        val pattern = Regex("_ (12|48|96|160|320)".replace(" ", "") + "\\.(mp4|m4a|aac|mp3)(?=[?#]|$)", RegexOption.IGNORE_CASE)
+        val pattern = Regex("_(12|48|96|128|160|256|320)\\.(mp4|m4a|aac|mp3)(?=[?#]|$)", RegexOption.IGNORE_CASE)
         val match = pattern.find(given) ?: return given
         val offered = match.groupValues[1].toIntOrNull() ?: return given
         if (offered == requestedKbps) return given
