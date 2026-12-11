@@ -163,18 +163,24 @@ class MainActivity : Activity() {
     private val progressUpdater = object : Runnable {
         override fun run() {
             val player = exoPlayer
-            if (player != null && currentStreamUrl != null) {
+            if (player != null && player.mediaItemCount > 0) {
+                // Keep both progress controls in sync with ExoPlayer, including after
+                // returning from the background or when the stream duration arrives late.
                 val duration = player.duration.takeIf { it > 0L } ?: 0L
                 val safeDuration = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1)
-                val safePosition = player.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val safePosition = player.currentPosition.coerceAtLeast(0L)
+                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 listOf(miniProgressSeekBar, nowPlayingProgressSeekBar).forEach { bar ->
-                    bar?.let { it.max = safeDuration; if (!it.isPressed) it.progress = safePosition.coerceAtMost(safeDuration) }
+                    bar?.let {
+                        if (it.max != safeDuration) it.max = safeDuration
+                        if (!it.isPressed) it.progress = safePosition.coerceAtMost(safeDuration)
+                    }
                 }
-                val timeText = "${formatMillis(player.currentPosition)} / ${if (duration > 0) formatMillis(duration) else "--:--"}"
+                val timeText = "${formatMillis(safePosition.toLong())} / ${if (duration > 0L) formatMillis(duration) else "--:--"}"
                 miniProgressLabel?.text = timeText
                 nowPlayingProgressLabel?.text = timeText
                 playPauseButton?.text = if (player.isPlaying) "Ⅱ" else "▶"
-                uiHandler.postDelayed(this, 500)
+                uiHandler.postDelayed(this, 500L)
             }
         }
     }
