@@ -1224,7 +1224,10 @@ class MainActivity : Activity() {
         val passPrefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
         val enableFloatOutput = passPrefs.getBoolean("pass_hires_32", false) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP
-        configureMonoChannelMixer()
+        // Use Media3's stock PCM sink while isolating silent playback.
+        // Custom Audio Lab processors are temporarily bypassed because a faulty
+        // processor configuration can silence every source (HTTP and local).
+        // Platform audio effects remain attached to the ExoPlayer audio session.
         val renderersFactory = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: android.content.Context,
@@ -1232,8 +1235,7 @@ class MainActivity : Activity() {
                 enableAudioOutputPlaybackParams: Boolean
             ): androidx.media3.exoplayer.audio.AudioSink {
                 return DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput && !monoAudioEnabled)
-                    .setAudioProcessors(arrayOf(monoChannelMixer, stereoRotationProcessor, stereoEnhancementProcessor, trackLoudnessProcessor))
+                    .setEnableFloatOutput(enableFloatOutput)
                     .build()
             }
         }
