@@ -1238,7 +1238,6 @@ class MainActivity : Activity() {
                     .setEnableFloatOutput(enableFloatOutput)
                     // Restore only the track loudness processor first. The mono mixer
                     // and stereo processors remain bypassed until independently verified.
-                    .setAudioProcessors(arrayOf(trackLoudnessProcessor))
                     .build()
             }
         }
