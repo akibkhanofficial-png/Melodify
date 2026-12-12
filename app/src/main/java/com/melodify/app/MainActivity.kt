@@ -241,7 +241,13 @@ class MainActivity : Activity() {
             lightTheme = false
         }
         uiFontScale = when (fontSizePreference) { "Small" -> 0.90f; "Large" -> 1.12f; else -> 1.0f }
-        accentIndex = prefs.getInt("accent_index", 0).coerceIn(0, accentChoices.lastIndex)
+        accentIndex = prefs.getInt("accent_index", 3).coerceIn(0, accentChoices.lastIndex)
+        if (themePreset == "Royal Touch") {
+            accentIndex = 3
+            accent = Color.rgb(220, 184, 112)
+            muted = Color.rgb(190, 177, 148)
+            lightTheme = false
+        }
         bassStrength = prefs.getInt("bass_strength", 0).coerceIn(0, 700)
         eqPreset = prefs.getString("eq_preset", "Flat") ?: "Flat"
         playbackSpeed = prefs.getFloat("playback_speed", 1.0f).coerceIn(0.75f, 2.0f)
@@ -3780,9 +3786,12 @@ class MainActivity : Activity() {
     private fun actionButton(label: String) = Button(this).apply {
         text = label
         textSize = 14f * uiFontScale
-        setTextColor(Color.WHITE)
-        background = rounded(accent, 16)
+        setTextColor(if (themePreset == "Royal Touch") Color.rgb(239, 225, 194) else Color.WHITE)
+        background = if (themePreset == "Royal Touch") royalSurface(16) else rounded(accent, 16)
         isAllCaps = false
+        minHeight = dp(52)
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        if (themePreset == "Royal Touch") setPadding(dp(16), dp(8), dp(16), dp(8))
     }
 
     private fun text(value: String, size: Float, color: Int, bold: Boolean) =
@@ -3799,10 +3808,17 @@ class MainActivity : Activity() {
             cornerRadius = dp(radius).toFloat()
         }
 
+    private fun royalSurface(radius: Int = 18): GradientDrawable = GradientDrawable().apply {
+        setColor(Color.rgb(34, 30, 23))
+        cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), Color.rgb(132, 104, 60))
+    }
+
     private fun roundedGradient(): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(105, 66, 185), Color.rgb(45, 54, 112))
+            if (themePreset == "Royal Touch") intArrayOf(Color.rgb(75, 59, 34), Color.rgb(25, 23, 19))
+            else intArrayOf(Color.rgb(105, 66, 185), Color.rgb(45, 54, 112))
         ).apply { cornerRadius = dp(22).toFloat() }
 
     private fun margin(l: Int, t: Int, r: Int, b: Int) =
