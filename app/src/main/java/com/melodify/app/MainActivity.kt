@@ -2093,6 +2093,139 @@ class MainActivity : Activity() {
     }
 
     private fun renderLibrary() {
+        if (themePreset == "Royal Touch") renderRoyalTouchLibrary() else renderDefaultLibrary()
+    }
+
+    private fun renderRoyalTouchLibrary() {
+        val gold = Color.rgb(220, 184, 112)
+        val ivory = Color.rgb(239, 225, 194)
+        val playlists = getPlaylistNames()
+        val favourites = collectionTracks("favourites")
+        val recent = collectionTracks("recent")
+        val offlineCount = runCatching { collectionTracks("offline").size }.getOrDefault(0)
+
+        content.addView(text("YOUR LIBRARY & COLLECTION", 10f, gold, true), margin(0, 8, 0, 4))
+        content.addView(text("Your archive", 25f, ivory, true), margin(0, 0, 0, 5))
+        content.addView(text("Everything you love, gathered in one place.", 12f, muted, false), margin(0, 0, 0, 17))
+
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Playlists", "Favourites", "Recent", "Offline").forEachIndexed { index, label ->
+            val count = when (index) { 0 -> playlists.size; 1 -> favourites.size; 2 -> recent.size; else -> offlineCount }
+            val tab = TextView(this).apply {
+                text = "$label  $count"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(if (index == 0) gold else ivory)
+                setPadding(dp(11), dp(10), dp(11), dp(10))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(18).toFloat()
+                    setColor(if (index == 0) Color.rgb(57, 44, 24) else Color.rgb(32, 29, 23))
+                    setStroke(dp(1), if (index == 0) gold else Color.rgb(82, 68, 45))
+                }
+                setOnClickListener {
+                    when (index) {
+                        0 -> render("LIBRARY")
+                        1 -> android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Favourite Masterpieces")
+                            .setMessage(if (favourites.isEmpty()) "Your favourite songs will appear here." else favourites.joinToString("\n") { it.title })
+                            .setPositiveButton("Close", null).show()
+                        2 -> android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Recently Played")
+                            .setMessage(if (recent.isEmpty()) "Your recent tracks will appear here." else recent.take(30).joinToString("\n") { it.title })
+                            .setPositiveButton("Close", null).show()
+                        3 -> loadOfflineMusic()
+                    }
+                }
+            }
+            tabs.addView(tab, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) })
+        }
+        content.addView(tabs, margin(0, 0, 0, 16))
+
+        val collection = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(111, 83, 39), Color.rgb(48, 37, 22), Color.rgb(25, 22, 17))
+            ).apply { cornerRadius = dp(20).toFloat(); setStroke(dp(1), gold) }
+        }
+        val collectionText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        collectionText.addView(text("THE COLLECTION", 10f, gold, true))
+        collectionText.addView(text("Favorite Masterpieces", 19f, ivory, true), margin(0, 5, 0, 3))
+        collectionText.addView(text("(${favourites.size} tracks)", 11f, muted, false))
+        collectionText.addView(text("◉  Your personal archive", 10f, gold, true), margin(0, 10, 0, 0))
+        collection.addView(collectionText, LinearLayout.LayoutParams(0, -2, 1f))
+        collection.addView(text("♡", 42f, gold, true))
+        collection.setOnClickListener {
+            if (favourites.isNotEmpty()) {
+                queueTracks.clear()
+                queueTracks.addAll(favourites)
+                playQueuedTrack(favourites.first())
+            } else Toast.makeText(this, "Add songs to favourites first", Toast.LENGTH_SHORT).show()
+        }
+        content.addView(collection, margin(0, 0, 0, 20))
+
+        content.addView(text("PLAYLIST FEED", 10f, gold, true), margin(0, 0, 0, 10))
+        if (playlists.isEmpty()) {
+            content.addView(infoPanel("Your playlists", "Create a playlist from Now Playing using Add to playlist. It will appear here."), margin(0, 0, 0, 12))
+        } else {
+            playlists.forEachIndexed { index, name ->
+                val tracks = collectionTracks(playlistStorageKey(name))
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(10), dp(12), dp(10))
+                    background = rounded(Color.rgb(34, 30, 23), 15)
+                }
+                val artwork = TextView(this).apply {
+                    text = listOf("♫", "◉", "♬", "♪")[index % 4]
+                    textSize = 25f
+                    gravity = Gravity.CENTER
+                    setTextColor(gold)
+                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(Color.rgb(105, 78, 39), Color.rgb(34, 27, 18))).apply { cornerRadius = dp(12).toFloat() }
+                }
+                row.addView(artwork, LinearLayout.LayoutParams(dp(54), dp(54)).apply { rightMargin = dp(11) })
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                info.addView(text(name, 14f, ivory, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                info.addView(text("${tracks.size} tracks  •  Playlist", 11f, muted, false), margin(0, 3, 0, 0))
+                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(text("›", 25f, gold, true))
+                row.setOnClickListener {
+                    if (tracks.isNotEmpty()) {
+                        queueTracks.clear()
+                        queueTracks.addAll(tracks)
+                        playQueuedTrack(tracks.first())
+                    } else Toast.makeText(this, "This playlist is empty", Toast.LENGTH_SHORT).show()
+                }
+                content.addView(row, margin(0, 0, 0, 8))
+            }
+        }
+
+        content.addView(text("FAVOURITE MASTERPIECES  •  ${favourites.size}", 10f, gold, true), margin(0, 20, 0, 9))
+        if (favourites.isEmpty()) {
+            content.addView(infoPanel("No favourites yet", "Open a song in Now Playing and tap Add to favourites."), margin(0, 0, 0, 12))
+        } else favourites.take(5).forEach { track ->
+            content.addView(trackResultRow(track.title, track.artist, "Saved", track.source, "", track.artworkUrl) {
+                queueTracks.clear(); queueTracks.addAll(favourites); playQueuedTrack(track)
+            }, margin(0, 0, 0, 7))
+        }
+
+        content.addView(text("RECENTLY PLAYED  •  ${recent.size}", 10f, gold, true), margin(0, 20, 0, 9))
+        if (recent.isEmpty()) content.addView(infoPanel("Your listening history", "Tracks you play will appear here."), margin(0, 0, 0, 12))
+        else recent.take(5).forEach { track ->
+            content.addView(trackResultRow(track.title, track.artist, "Recently played", track.source, "", track.artworkUrl) {
+                queueTracks.clear(); queueTracks.addAll(recent); playQueuedTrack(track)
+            }, margin(0, 0, 0, 7))
+        }
+
+        content.addView(actionButton("♬  Play music stored on this phone").apply { setOnClickListener { loadOfflineMusic() } }, margin(0, 18, 0, 0))
+        content.addView(actionButton("Backup library to a file").apply { setOnClickListener { createBackupFile() } }, margin(0, 8, 0, 0))
+        content.addView(actionButton("Restore library from a backup").apply { setOnClickListener { chooseBackupFile() } }, margin(0, 8, 0, 0))
+    }
+
+    private fun renderDefaultLibrary() {
         content.addView(text("YOUR LIBRARY", 14f, accent, true))
         content.addView(actionButton("♫  Play music stored on this phone").apply { setOnClickListener { loadOfflineMusic() } }, margin(0, 10, 0, 16))
         content.addView(text("Your music, collected.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
