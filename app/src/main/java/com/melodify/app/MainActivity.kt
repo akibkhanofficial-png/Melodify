@@ -26,6 +26,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import android.media.MediaMetadataRetriever
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
@@ -80,6 +81,7 @@ class MainActivity : Activity() {
     private var exoPlayer: ExoPlayer? = null
     private var currentStreamUrl: String? = null
     private var currentArtworkUrl: String? = null
+    private var artworkLookupKey: String? = null
     private data class Track(val title: String, val artist: String, val streamUrl: String, val source: String, val artworkUrl: String? = null)
     private val queueTracks = mutableListOf<Track>()
     private val activeQueueTracks = mutableListOf<Track>()
@@ -1435,6 +1437,64 @@ class MainActivity : Activity() {
         return row
     }
 
+
+    // Retrieve embedded local artwork first, then look up missing online covers.
+    private fun resolveCurrentTrackArtwork(track: Track) {
+        val key = track.title + "|" + track.artist + "|" + track.streamUrl
+        if (artworkLookupKey == key) return
+        artworkLookupKey = key
+        Thread {
+            var localBitmap: Bitmap? = null
+            var remoteUrl: String? = null
+            if (track.streamUrl.startsWith("content://") || track.streamUrl.startsWith("file://")) {
+                localBitmap = runCatching {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(this, android.net.Uri.parse(track.streamUrl))
+                        retriever.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                    } finally { retriever.release() }
+                }.getOrNull()
+            }
+            if (localBitmap == null) {
+                val query = URLEncoder.encode((track.title + " " + track.artist).trim(), "UTF-8")
+                remoteUrl = runCatching {
+                    val connection = URL("https://itunes.apple.com/search?term=" + query + "&entity=song&limit=1").openConnection() as HttpURLConnection
+                    connection.connectTimeout = 7000
+                    connection.readTimeout = 7000
+                    connection.setRequestProperty("User-Agent", "Melodify/1.0")
+                    val json = connection.inputStream.bufferedReader().use { it.readText() }
+                    connection.disconnect()
+                    val item = JSONObject(json).optJSONArray("results")?.optJSONObject(0)
+                    item?.optString("artworkUrl600")?.takeIf { it.startsWith("http") }
+                        ?: item?.optString("artworkUrl100")?.takeIf { it.startsWith("http") }
+                }.getOrNull()
+            }
+            runOnUiThread {
+                if (currentTrackTitle != (track.title + " — " + track.artist)) return@runOnUiThread
+                if (localBitmap != null) {
+                    if (::page.isInitialized) {
+                        render(currentTab)
+                        findArtworkViews(page).forEach { it.setImageBitmap(localBitmap) }
+                    }
+                } else if (!remoteUrl.isNullOrBlank()) {
+                    currentArtworkUrl = remoteUrl
+                    PlaybackNotificationService.trackArtworkUrl = remoteUrl
+                    if (::page.isInitialized) render(currentTab)
+                    updatePlaybackNotification()
+                }
+            }
+        }.start()
+    }
+
+    private fun findArtworkViews(root: View): List<ImageView> {
+        val found = mutableListOf<ImageView>()
+        if (root is ImageView && root.contentDescription?.toString()?.contains("artwork", true) == true) found.add(root)
+        if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) found.addAll(findArtworkViews(root.getChildAt(i)))
+        }
+        return found
+    }
+
     private fun loadArtwork(url: String, target: ImageView) {
         target.tag = url
         Thread {
@@ -1592,6 +1652,7 @@ class MainActivity : Activity() {
                     currentStreamUrl = track.streamUrl
                     currentArtworkUrl = track.artworkUrl
                     PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
+                    if (track.artworkUrl.isNullOrBlank()) resolveCurrentTrackArtwork(track)
                     nowPlayingLabel = "Playing: $currentTrackTitle"
                     PlaybackNotificationService.trackTitle = track.title
                     PlaybackNotificationService.trackArtist = track.artist
@@ -1660,6 +1721,7 @@ class MainActivity : Activity() {
         currentTrackTitle = "${track.title} — ${track.artist}"
         currentArtworkUrl = track.artworkUrl
         PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
+        if (track.artworkUrl.isNullOrBlank()) resolveCurrentTrackArtwork(track)
         PlaybackNotificationService.trackTitle = track.title
         PlaybackNotificationService.trackArtist = track.artist
         saveRecentlyPlayed(track)
