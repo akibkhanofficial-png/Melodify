@@ -75,6 +75,7 @@ class MainActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var content: LinearLayout
     private var currentTab = "HOME"
+    private var playerReturnTab = "HOME"
     private var exoPlayer: ExoPlayer? = null
     private var currentStreamUrl: String? = null
     private var currentArtworkUrl: String? = null
@@ -334,6 +335,20 @@ class MainActivity : Activity() {
         setContentView(page)
     }
 
+    private fun openFullPlayer() {
+        if (currentTab != "NOW_PLAYING") playerReturnTab = currentTab
+        render("NOW_PLAYING")
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (currentTab == "NOW_PLAYING") {
+            render(playerReturnTab.takeIf { it != "NOW_PLAYING" } ?: "HOME")
+        } else {
+            super.onBackPressed()
+        }
+    }
+
     private fun hasMiniPlayerContent(): Boolean {
         val player = exoPlayer
         return (player != null && player.mediaItemCount > 0 && player.currentMediaItem != null) ||
@@ -361,7 +376,7 @@ class MainActivity : Activity() {
         }
 
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        if (hasMiniPlayerContent()) page.addView(miniPlayer(), margin(0, 8, 0, 4))
+        if (currentTab != "NOW_PLAYING" && hasMiniPlayerContent()) page.addView(miniPlayer(), margin(0, 8, 0, 4))
         page.addView(bottomNav())
     }
 
@@ -626,7 +641,7 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = roundedGradient()
             currentArtworkUrl?.let { loadArtwork(it, this) }
-            setOnClickListener { render("NOW_PLAYING") }
+            setOnClickListener { openFullPlayer() }
         }
         row.addView(cover, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
             rightMargin = dp(11)
