@@ -334,6 +334,12 @@ class MainActivity : Activity() {
         setContentView(page)
     }
 
+    private fun hasMiniPlayerContent(): Boolean {
+        val player = exoPlayer
+        return (player != null && player.mediaItemCount > 0 && player.currentMediaItem != null) ||
+            !currentStreamUrl.isNullOrBlank()
+    }
+
     private fun render(tab: String) {
         currentTab = tab
         if (tab != "NOW_PLAYING") {
@@ -355,7 +361,7 @@ class MainActivity : Activity() {
         }
 
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        if (currentStreamUrl != null) page.addView(miniPlayer(), margin(0, 8, 0, 4))
+        if (hasMiniPlayerContent()) page.addView(miniPlayer(), margin(0, 8, 0, 4))
         page.addView(bottomNav())
     }
 
@@ -1320,7 +1326,7 @@ class MainActivity : Activity() {
                     PlaybackNotificationService.trackArtist = track.artist
                     updatePlaybackNotification()
                     saveRecentlyPlayed(track)
-                    if (currentTab == "NOW_PLAYING" || currentTab == "SEARCH") render(currentTab)
+                    if (::page.isInitialized) render(currentTab)
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -1393,7 +1399,7 @@ class MainActivity : Activity() {
         player.prepare()
         player.play()
         updatePlaybackNotification()
-        if (currentTab == "SEARCH") render("SEARCH")
+        render(currentTab)
         Toast.makeText(this, "Playing from queue", Toast.LENGTH_SHORT).show()
     }
 
@@ -1419,7 +1425,7 @@ class MainActivity : Activity() {
             player.play()
             updatePlaybackNotification()
             Toast.makeText(this, "Starting online stream...", Toast.LENGTH_SHORT).show()
-            if (currentTab == "SEARCH") render("SEARCH")
+            render(currentTab)
         } catch (e: Exception) {
             nowPlayingLabel = "Unable to start stream"
             Toast.makeText(this, "Unable to start player.", Toast.LENGTH_LONG).show()
