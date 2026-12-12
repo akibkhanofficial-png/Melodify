@@ -816,6 +816,18 @@ class MainActivity : Activity() {
     }
 
     private fun renderNowPlaying() {
+        if (themePreset == "Royal Touch") {
+            val royalPlayerHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundedGradient()
+                setPadding(dp(16), dp(13), dp(16), dp(13))
+                elevation = dp(4).toFloat()
+            }
+            royalPlayerHeader.addView(text("MELODIFY  /  ROYAL LISTENING ROOM", 10f, 0xFFFFD98A.toInt(), true).apply { letterSpacing = 0.15f })
+            royalPlayerHeader.addView(text("Made for the music.", 20f, Color.WHITE, true), margin(0, 5, 0, 2))
+            royalPlayerHeader.addView(text("A little more gold. A lot more soul.", 11f, 0xFFD2C3A5.toInt(), false))
+            content.addView(royalPlayerHeader, margin(0, 0, 0, 16))
+        }
         val nowHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2321,6 +2333,18 @@ class MainActivity : Activity() {
     private var pauseOnHeadphoneDisconnect = true
 
     private fun renderSettings() {
+        if (themePreset == "Royal Touch") {
+            val royalHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundedGradient()
+                setPadding(dp(18), dp(18), dp(18), dp(18))
+                elevation = dp(4).toFloat()
+            }
+            royalHeader.addView(text("ROYAL TOUCH  •  CONTROL CENTRE", 10f, 0xFFFFD98A.toInt(), true).apply { letterSpacing = 0.16f })
+            royalHeader.addView(text(if (settingsSection.isBlank()) "Your sound, your rules." else "Fine-tune your experience.", 22f, Color.WHITE, true), margin(0, 7, 0, 4))
+            royalHeader.addView(text("A refined space for every Melodify setting.", 12f, 0xFFD2C3A5.toInt(), false))
+            content.addView(royalHeader, margin(0, 0, 0, 18))
+        }
         if (settingsSection.isBlank()) {
             content.addView(text("SETTINGS", 14f, accent, true))
             content.addView(text("Make it yours.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
