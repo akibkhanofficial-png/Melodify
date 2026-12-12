@@ -228,8 +228,18 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
         lightTheme = prefs.getBoolean("light_theme", false)
-        themePreset = prefs.getString("theme_preset", "Default") ?: "Default"
+        // Royal Touch is the default full-interface theme.
+        themePreset = prefs.getString("theme_preset", "Royal Touch") ?: "Royal Touch"
+        if (themePreset == "Default") themePreset = "Royal Touch"
         fontSizePreference = prefs.getString("font_size_preference", "Normal") ?: "Normal"
+        if (prefs.getString("theme_preset", null) != themePreset) {
+            prefs.edit().putString("theme_preset", themePreset)
+                .putBoolean("light_theme", false)
+                .putInt("accent_index", 3)
+                .putBoolean("dynamic_theme", false)
+                .apply()
+            lightTheme = false
+        }
         uiFontScale = when (fontSizePreference) { "Small" -> 0.90f; "Large" -> 1.12f; else -> 1.0f }
         accentIndex = prefs.getInt("accent_index", 0).coerceIn(0, accentChoices.lastIndex)
         bassStrength = prefs.getInt("bass_strength", 0).coerceIn(0, 700)
@@ -3157,14 +3167,16 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Reset") { _, _ ->
                         lightTheme = false
+                        themePreset = "Royal Touch"
                         dynamicThemeEnabled = false
-                        accentIndex = 0
+                        accentIndex = 3
                         fontSizePreference = "Normal"
                         uiFontScale = 1.0f
                         getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
                             .putBoolean("light_theme", false)
+                            .putString("theme_preset", "Royal Touch")
                             .putBoolean("dynamic_theme", false)
-                            .putInt("accent_index", 0)
+                            .putInt("accent_index", 3)
                             .putString("font_size_preference", "Normal")
                             .apply()
                         applyPalette()
