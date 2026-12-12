@@ -3847,7 +3847,7 @@ class MainActivity : Activity() {
 
     private fun actionButton(label: String) = Button(this).apply {
         text = label
-        textSize = 14f * uiFontScale
+        textSize = (if (currentTab == "SETTINGS") 16f else 14f) * uiFontScale
         setTextColor(if (themePreset == "Royal Touch") Color.rgb(239, 225, 194) else Color.WHITE)
         background = if (themePreset == "Royal Touch") royalSurface(16) else rounded(accent, 16)
         isAllCaps = false
