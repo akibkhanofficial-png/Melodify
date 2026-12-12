@@ -1014,6 +1014,143 @@ class MainActivity : Activity() {
     }
 
     private fun renderSearch() {
+        if (themePreset == "Royal Touch") renderRoyalTouchSearch() else renderDefaultSearch()
+    }
+
+    private fun renderRoyalTouchSearch() {
+        val gold = Color.rgb(220, 184, 112)
+        val ivory = Color.rgb(239, 225, 194)
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(text("SEARCH & DISCOVER", 10f, gold, true), margin(0, 8, 0, 4))
+        content.addView(text("Find your sound", 25f, ivory, true), margin(0, 0, 0, 5))
+        content.addView(text("Explore songs, artists and new discoveries", 12f, muted, false), margin(0, 0, 0, 16))
+
+        val query = EditText(this).apply {
+            hint = "Search music, artists, albums..."
+            setHintTextColor(Color.rgb(165, 151, 125))
+            setTextColor(ivory)
+            textSize = 14f
+            setSingleLine(true)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setPadding(dp(16), 0, dp(16), 0)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(54, 45, 31), Color.rgb(27, 24, 19))
+            ).apply { cornerRadius = dp(28).toFloat(); setStroke(dp(1), Color.rgb(157, 124, 66)) }
+        }
+        content.addView(query, LinearLayout.LayoutParams(-1, dp(52)))
+        val searchAction = TextView(this).apply {
+            text = "⌕     SEARCH MUSIC"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(25, 21, 14))
+            background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(gold) }
+            setOnClickListener {
+                val term = query.text.toString().trim()
+                if (term.isBlank()) query.error = "Enter a song or artist"
+                else searchCatalog(term, results, searchFilter)
+            }
+        }
+        content.addView(searchAction, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        query.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                val term = query.text.toString().trim()
+                if (term.isBlank()) query.error = "Enter a song or artist" else searchCatalog(term, results, searchFilter)
+                true
+            } else false
+        }
+
+        content.addView(text("VOICE & AUDIO RECOGNITION", 10f, gold, true), margin(0, 22, 0, 9))
+        content.addView(infoPanel("♫  Hum or Play to Identify", "Audio recognition can be added as a separate capability; text search remains available."), margin(0, 0, 0, 18))
+
+        val genreHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        genreHeader.addView(text("Trending Genres & Moods", 19f, ivory, true), LinearLayout.LayoutParams(0, -2, 1f))
+        genreHeader.addView(text("See All", 11f, gold, true).apply { setOnClickListener { render("SEARCH") } })
+        content.addView(genreHeader, margin(0, 0, 0, 10))
+
+        val genres = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val genreItems = listOf(
+            Triple("Acoustic & Classical", "Classical music", intArrayOf(0xFF72583B.toInt(),0xFF211A12.toInt())),
+            Triple("Vintage Jazz & Blues", "Jazz blues", intArrayOf(0xFF4D5553.toInt(),0xFF171A18.toInt())),
+            Triple("Cinematic Soundscapes", "Cinematic music", intArrayOf(0xFF43505B.toInt(),0xFF15191D.toInt())),
+            Triple("Luxury Chillout", "Chillout", intArrayOf(0xFF796047.toInt(),0xFF241C16.toInt())),
+            Triple("Opera & Orchestral", "Orchestral", intArrayOf(0xFF70513A.toInt(),0xFF211710.toInt()))
+        )
+        genreItems.forEach { item ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.BOTTOM
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, item.third).apply {
+                    cornerRadius = dp(15).toFloat()
+                    setStroke(dp(1), Color.rgb(115, 91, 55))
+                }
+                setOnClickListener {
+                    query.setText(item.second)
+                    searchCatalog(item.second, results)
+                }
+            }
+            tile.addView(text("♫", 25f, gold, true))
+            tile.addView(text(item.first, 13f, ivory, true), margin(0, 18, 0, 0))
+            genres.addView(tile, LinearLayout.LayoutParams(dp(138), dp(130)).apply { rightMargin = dp(9) })
+        }
+        content.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(genres)
+        })
+
+        content.addView(text("QUICK SEARCH BY LANGUAGE", 10f, gold, true), margin(0, 20, 0, 9))
+        val languages = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Bollywood", "Haryanvi", "Punjabi", "Bhojpuri", "English").forEach { language ->
+            val chip = TextView(this).apply {
+                text = language
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(ivory)
+                setPadding(dp(13), dp(9), dp(13), dp(9))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(22).toFloat()
+                    setColor(Color.rgb(39, 33, 24))
+                    setStroke(dp(1), Color.rgb(119, 94, 56))
+                }
+                setOnClickListener {
+                    query.setText("$language songs")
+                    searchCatalog("$language songs", results)
+                }
+            }
+            languages.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { rightMargin = dp(7) })
+        }
+        content.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(languages)
+        })
+
+        content.addView(text("TRENDING NOW", 10f, gold, true), margin(0, 22, 0, 9))
+        listOf("Classical instrumental", "Vintage jazz", "Bollywood hits").forEachIndexed { index, term ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = rounded(Color.rgb(31, 27, 21), 12)
+                setOnClickListener { query.setText(term); searchCatalog(term, results) }
+            }
+            row.addView(text("0${index + 1}", 14f, gold, true), LinearLayout.LayoutParams(dp(38), -2))
+            row.addView(text(term, 13f, ivory, true), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(text("⌕", 18f, gold, true))
+            content.addView(row, margin(0, 0, 0, 7))
+        }
+        content.addView(text("FILTER RESULTS", 10f, gold, true), margin(0, 18, 0, 8))
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("All", "Songs", "Artists", "Albums").forEach { filter ->
+            filterRow.addView(actionButton(if (searchFilter == filter) "✓ $filter" else filter).apply {
+                setOnClickListener { searchFilter = filter; render("SEARCH") }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        }
+        content.addView(filterRow)
+        content.addView(results, margin(0, 18, 0, 0))
+    }
+
+    private fun renderDefaultSearch() {
         content.addView(text("DISCOVER MUSIC", 14f, accent, true))
         content.addView(text("Find your next track.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
         content.addView(text("Search Bollywood, Punjabi, Bhojpuri and English music.", 14f, muted, false), margin(0, 0, 0, 18))
