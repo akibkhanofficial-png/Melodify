@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private var accent = Color.rgb(168, 117, 255)
     private var muted = Color.rgb(165, 170, 190)
     private var lightTheme = false
+    private var themePreset = "Default"
     private var fontSizePreference = "Normal"
     private var uiFontScale = 1.0f
     private var accentIndex = 0
@@ -227,6 +228,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
         lightTheme = prefs.getBoolean("light_theme", false)
+        themePreset = prefs.getString("theme_preset", "Default") ?: "Default"
         fontSizePreference = prefs.getString("font_size_preference", "Normal") ?: "Normal"
         uiFontScale = when (fontSizePreference) { "Small" -> 0.90f; "Large" -> 1.12f; else -> 1.0f }
         accentIndex = prefs.getInt("accent_index", 0).coerceIn(0, accentChoices.lastIndex)
@@ -2721,6 +2723,25 @@ class MainActivity : Activity() {
     }
 
     private fun renderCustomisationSettings() {
+        content.addView(text("FULL INTERFACE THEMES", 12f, accent, true))
+        content.addView(infoPanel("Royal Touch", "A complete black-and-antique-gold audiophile look inspired by your reference: warm gold highlights, dark luxury surfaces and elegant controls. Applies across Home, Search, Library, Settings and player screens."), margin(0, 0, 0, 10))
+        content.addView(actionButton(if (themePreset == "Royal Touch") "✓  Royal Touch · Applied" else "Apply Royal Touch Theme").apply {
+            setOnClickListener {
+                themePreset = "Royal Touch"
+                lightTheme = false
+                accentIndex = 3
+                dynamicThemeEnabled = false
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit()
+                    .putString("theme_preset", themePreset)
+                    .putBoolean("light_theme", false)
+                    .putInt("accent_index", 3)
+                    .putBoolean("dynamic_theme", false)
+                    .apply()
+                applyPalette()
+                Toast.makeText(this@MainActivity, "Royal Touch theme applied", Toast.LENGTH_SHORT).show()
+                render("SETTINGS")
+            }
+        }, margin(0, 0, 0, 16))
         content.addView(infoPanel("Appearance", "Choose a theme and accent colour. Your choices are saved on this device."))
         content.addView(actionButton(if (lightTheme) "Switch to Dark Theme" else "Switch to Light Theme").apply {
             setOnClickListener {
@@ -3252,16 +3273,23 @@ class MainActivity : Activity() {
     }
 
     private fun applyPalette() {
-        if (lightTheme) {
-            bg = Color.rgb(245, 243, 250)
-            panel = Color.rgb(230, 225, 241)
-            muted = Color.rgb(93, 88, 110)
+        if (themePreset == "Royal Touch") {
+            bg = Color.rgb(13, 12, 10)
+            panel = Color.rgb(34, 30, 23)
+            muted = Color.rgb(190, 177, 148)
+            accent = Color.rgb(220, 184, 112)
         } else {
-            bg = Color.rgb(12, 14, 25)
-            panel = Color.rgb(25, 29, 46)
-            muted = Color.rgb(165, 170, 190)
+            if (lightTheme) {
+                bg = Color.rgb(245, 243, 250)
+                panel = Color.rgb(230, 225, 241)
+                muted = Color.rgb(93, 88, 110)
+            } else {
+                bg = Color.rgb(12, 14, 25)
+                panel = Color.rgb(25, 29, 46)
+                muted = Color.rgb(165, 170, 190)
+            }
+            accent = accentChoices[accentIndex]
         }
-        accent = accentChoices[accentIndex]
         if (::page.isInitialized) {
             page.setBackgroundColor(bg)
             window.statusBarColor = bg
