@@ -383,6 +383,110 @@ class MainActivity : Activity() {
     }
 
     private fun renderHome() {
+        if (themePreset == "Royal Touch") {
+            renderRoyalTouchHome()
+        } else {
+            renderDefaultHome()
+        }
+    }
+
+    private fun renderRoyalTouchHome() {
+        val gold = Color.rgb(220, 184, 112)
+        val goldSoft = Color.rgb(171, 139, 83)
+        val ivory = Color.rgb(239, 225, 194)
+
+        content.addView(text("WELCOME BACK", 10f, gold, true), margin(0, 8, 0, 3))
+        content.addView(text("Your sound, your sanctuary", 24f, ivory, true), margin(0, 0, 0, 5))
+        content.addView(text("A little gold in every note.", 12f, muted, false), margin(0, 0, 0, 16))
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(104, 78, 39), Color.rgb(39, 31, 20), Color.rgb(18, 17, 14))
+            ).apply {
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), goldSoft)
+            }
+            minimumHeight = dp(190)
+        }
+        hero.addView(text("FEATURED EXPERIENCE", 10f, gold, true))
+        hero.addView(text("The Golden Hour\nListening Sessions", 23f, ivory, true), margin(0, 9, 0, 5))
+        hero.addView(text("Curated sound for your finest moments", 11f, Color.rgb(211, 198, 173), false))
+        val heroActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val playHero = TextView(this).apply {
+            text = "▶"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(25, 21, 14))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(gold) }
+            setOnClickListener { render("SEARCH") }
+        }
+        heroActions.addView(playHero, LinearLayout.LayoutParams(dp(44), dp(44)).apply { topMargin = dp(12); rightMargin = dp(10) })
+        heroActions.addView(text("EXPLORE MUSIC  →", 10f, gold, true).apply {
+            setOnClickListener { render("SEARCH") }
+        })
+        hero.addView(heroActions)
+        content.addView(hero, margin(0, 0, 0, 22))
+
+        val moodHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        moodHeader.addView(text("Curated for your mood", 20f, ivory, true), LinearLayout.LayoutParams(0, -2, 1f))
+        moodHeader.addView(text("SEE ALL  →", 10f, gold, true).apply { setOnClickListener { render("SEARCH") } })
+        content.addView(moodHeader, margin(0, 0, 0, 12))
+        val moods = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        moods.addView(artCard("Deep Velvet\nJazz", "FLOATING CALM", intArrayOf(0xFF61452B.toInt(),0xFF17130F.toInt()), "♫"),
+            LinearLayout.LayoutParams(dp(142), dp(174)).apply { rightMargin = dp(10) })
+        moods.addView(artCard("Midnight\nPiano", "SLOW EVENING", intArrayOf(0xFF39485B.toInt(),0xFF15171B.toInt()), "♪"),
+            LinearLayout.LayoutParams(dp(142), dp(174)).apply { rightMargin = dp(10) })
+        moods.addView(artCard("Golden Era\nSoul", "TIMELESS CLASSICS", intArrayOf(0xFF8A6B37.toInt(),0xFF211A10.toInt()), "◉"),
+            LinearLayout.LayoutParams(dp(142), dp(174)))
+        content.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(moods)
+        })
+
+        val recent = collectionTracks("recent").take(4)
+        val recentHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        recentHeader.addView(text("Recently played", 20f, ivory, true), LinearLayout.LayoutParams(0, -2, 1f))
+        recentHeader.addView(text("SEE ALL  →", 10f, gold, true).apply { setOnClickListener { render("LIBRARY") } })
+        content.addView(recentHeader, margin(0, 22, 0, 12))
+        recent.forEach { track ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(Color.rgb(35, 30, 22), 15)
+                setPadding(dp(10), dp(9), dp(12), dp(9))
+            }
+            val art = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = roundedGradient()
+                track.artworkUrl?.let { loadArtwork(it, this) }
+            }
+            row.addView(art, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(11) })
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            info.addView(text(track.title, 14f, ivory, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            info.addView(text(track.artist, 11f, muted, false).apply { maxLines = 1 }, margin(0, 3, 0, 0))
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(text("▶", 17f, gold, true).apply {
+                setOnClickListener {
+                    queueTracks.clear()
+                    queueTracks.addAll(recent)
+                    playQueuedTrack(track)
+                }
+            }, LinearLayout.LayoutParams(dp(34), -2))
+            row.setOnClickListener {
+                queueTracks.clear()
+                queueTracks.addAll(recent)
+                playQueuedTrack(track)
+            }
+            content.addView(row, margin(0, 0, 0, 8))
+        }
+        if (recent.isEmpty()) content.addView(infoPanel("Your recent music", "Songs you play will appear here for quick access."), margin(0, 0, 0, 8))
+    }
+
+    private fun renderDefaultHome() {
         // Reference-inspired home: recent tracks first, curated mixes, then library.
         val homeRecent = collectionTracks("recent").take(3)
         if (homeRecent.isNotEmpty()) {
