@@ -137,6 +137,7 @@ class MainActivity : Activity() {
     private var dynamicThemeEnabled = false
     private var gaplessEnabled = true
     private var showVisualizer = true
+    private var playerLayoutPreference = "Classic"
     private var showLyrics = true
     private var keepScreenAwake = false
     private var openNowPlayingOnLaunch = false
@@ -249,6 +250,7 @@ class MainActivity : Activity() {
         fadeOnPauseResume = prefs.getBoolean("transition_fade_pause", true)
         transitionFadeMs = prefs.getInt("transition_fade_ms", 350).coerceIn(100, 1500)
         showVisualizer = prefs.getBoolean("show_visualizer", true)
+        playerLayoutPreference = prefs.getString("player_layout", "Classic") ?: "Classic"
         showLyrics = prefs.getBoolean("show_lyrics", true)
         keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
         openNowPlayingOnLaunch = prefs.getBoolean("open_now_playing_on_launch", false)
@@ -707,12 +709,22 @@ class MainActivity : Activity() {
         })
         content.addView(nowHeader, margin(0, 0, 0, 18))
 
+        val artworkHeight = when (playerLayoutPreference) {
+            "Compact" -> 220
+            "Immersive" -> 380
+            else -> 322
+        }
+        val coverHeight = when (playerLayoutPreference) {
+            "Compact" -> 150
+            "Immersive" -> 300
+            else -> 240
+        }
         val artwork = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = roundedGradient()
             elevation = dp(8).toFloat()
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setPadding(dp(if (playerLayoutPreference == "Compact") 10 else 18), dp(12), dp(if (playerLayoutPreference == "Compact") 10 else 18), dp(12))
         }
         val cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -720,7 +732,7 @@ class MainActivity : Activity() {
             visibility = if (currentArtworkUrl.isNullOrBlank()) View.GONE else View.VISIBLE
             currentArtworkUrl?.let { loadArtwork(it, this) }
         }
-        artwork.addView(cover, LinearLayout.LayoutParams(-1, dp(240)))
+        artwork.addView(cover, LinearLayout.LayoutParams(-1, dp(coverHeight)))
         artwork.addView(text("♫", 92f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             visibility = if (currentArtworkUrl.isNullOrBlank()) View.VISIBLE else View.GONE
@@ -729,7 +741,7 @@ class MainActivity : Activity() {
             letterSpacing = 0.2f
             gravity = Gravity.CENTER
         }, margin(0, 10, 0, 0))
-        content.addView(artwork, LinearLayout.LayoutParams(-1, dp(322)))
+        content.addView(artwork, LinearLayout.LayoutParams(-1, dp(artworkHeight)))
 
         content.addView(text(currentTrackTitle, 22f, Color.WHITE, true).apply {
             maxLines = 2
@@ -2773,7 +2785,29 @@ class MainActivity : Activity() {
             }, margin(0, 0, 0, 8))
         }
         content.addView(text("Preview · Feel every beat.", 16f, Color.WHITE, true), margin(0, 8, 0, 0))
-        content.addView(infoPanel("More personalisation", "Player layout and animation controls are still planned separately."), margin(0, 16, 0, 0))
+        content.addView(text("NOW PLAYING PLAYER", 12f, accent, true), margin(0, 22, 0, 8))
+        content.addView(infoPanel("Player layout", "Choose how large the album artwork appears on the Now Playing screen."), margin(0, 0, 0, 8))
+        listOf("Compact", "Classic", "Immersive").forEach { option ->
+            content.addView(actionButton((if (playerLayoutPreference == option) "✓  " else "") + option).apply {
+                setOnClickListener {
+                    playerLayoutPreference = option
+                    getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putString("player_layout", option).apply()
+                    Toast.makeText(this@MainActivity, "$option player layout saved", Toast.LENGTH_SHORT).show()
+                    render("SETTINGS")
+                }
+            }, margin(0, 0, 0, 7))
+        }
+        content.addView(text("PLAYER ANIMATION", 12f, accent, true), margin(0, 18, 0, 8))
+        content.addView(actionButton(if (showVisualizer) "✓  Audio visualizer animation: ON" else "Audio visualizer animation: OFF").apply {
+            setOnClickListener {
+                showVisualizer = !showVisualizer
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("show_visualizer", showVisualizer).apply()
+                if (!showVisualizer) stopAudioVisualizer()
+                Toast.makeText(this@MainActivity, if (showVisualizer) "Visualizer animation enabled" else "Visualizer animation disabled", Toast.LENGTH_SHORT).show()
+                render("SETTINGS")
+            }
+        }, margin(0, 0, 0, 8))
+        content.addView(infoPanel("Changes are saved", "Your player layout and visualizer choice are included in device settings and backup."), margin(0, 8, 0, 0))
     }
 
     private fun applyDynamicAccent(bitmap: Bitmap) {
