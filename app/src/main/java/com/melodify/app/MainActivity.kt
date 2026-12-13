@@ -3953,12 +3953,23 @@ class MainActivity : Activity() {
     private fun actionButton(label: String) = Button(this).apply {
         text = label
         textSize = (if (currentTab == "SETTINGS") 20f else 14f) * uiFontScale
-        setTextColor(if (themePreset == "Royal Touch") Color.rgb(239, 225, 194) else Color.WHITE)
-        background = if (themePreset == "Royal Touch") royalSurface(16) else rounded(accent, 16)
+        val settingsButton = currentTab == "SETTINGS"
+        setTextColor(
+            if (settingsButton) Color.rgb(239, 239, 243)
+            else if (themePreset == "Royal Touch") Color.rgb(239, 225, 194)
+            else Color.WHITE
+        )
+        background = if (settingsButton) {
+            GradientDrawable().apply {
+                setColor(Color.rgb(29, 29, 33))
+                cornerRadius = dp(15).toFloat()
+                setStroke(dp(1), Color.rgb(55, 55, 61))
+            }
+        } else if (themePreset == "Royal Touch") royalSurface(16) else rounded(accent, 16)
         isAllCaps = false
         minHeight = dp(52)
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        if (themePreset == "Royal Touch") setPadding(dp(16), dp(8), dp(16), dp(8))
+        if (settingsButton || themePreset == "Royal Touch") setPadding(dp(16), dp(8), dp(16), dp(8))
     }
 
     private fun text(value: String, size: Float, color: Int, bold: Boolean) =
