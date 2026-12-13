@@ -1047,13 +1047,13 @@ class MainActivity : Activity() {
 
         val artworkHeight = when (playerLayoutPreference) {
             "Compact" -> 220
-            "Immersive" -> 380
-            else -> 322
+            "Immersive" -> 410
+            else -> 350
         }
         val coverHeight = when (playerLayoutPreference) {
             "Compact" -> 150
-            "Immersive" -> 300
-            else -> 240
+            "Immersive" -> 320
+            else -> 260
         }
         val artwork = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1064,7 +1064,10 @@ class MainActivity : Activity() {
         }
         val cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = rounded(Color.rgb(36, 36, 42), 18)
+            background = rounded(Color.rgb(36, 36, 42), 22)
+            clipToOutline = true
+            elevation = dp(10).toFloat()
+            contentDescription = "Current song album artwork"
             visibility = if (currentArtworkUrl.isNullOrBlank()) View.GONE else View.VISIBLE
             currentArtworkUrl?.let { loadArtwork(it, this) }
         }
