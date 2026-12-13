@@ -3309,8 +3309,9 @@ class MainActivity : Activity() {
     }
 
     private fun renderCustomisationSettings() {
-        content.addView(text("FULL INTERFACE THEMES", 12f, accent, true))
-        content.addView(infoPanel("Royal Touch", "A complete black-and-antique-gold audiophile look inspired by your reference: warm gold highlights, dark luxury surfaces and elegant controls. Applies across Home, Search, Library, Settings and player screens."), margin(0, 0, 0, 10))
+        content.addView(text("THEMES & COLOURS", 12f, accent, true))
+        content.addView(infoPanel("Personalise Melodify", "Choose the look, colours and text size that feel right. Your appearance preferences stay saved on this device."), margin(0, 0, 0, 12))
+        content.addView(infoPanel("Royal Touch", "Black surfaces with warm antique-gold highlights and elegant player details. Apply it across the Melodify interface whenever you want."), margin(0, 0, 0, 10))
         content.addView(actionButton(if (themePreset == "Royal Touch") "✓  Royal Touch · Applied" else "Apply Royal Touch Theme").apply {
             setOnClickListener {
                 themePreset = "Royal Touch"
@@ -3328,7 +3329,7 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 0, 0, 16))
-        content.addView(infoPanel("Appearance", "Choose a theme and accent colour. Your choices are saved on this device."))
+        content.addView(infoPanel("Appearance controls", "Switch between light and dark mode, use album-matched colours or choose a manual accent."))
         content.addView(actionButton(if (lightTheme) "Switch to Dark Theme" else "Switch to Light Theme").apply {
             setOnClickListener {
                 lightTheme = !lightTheme
