@@ -857,17 +857,17 @@ class MainActivity : Activity() {
     private fun miniPlayer(): View {
         val glassBackground = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(34, 34, 34), Color.rgb(15, 15, 17))
+            intArrayOf(Color.rgb(29, 29, 32), Color.rgb(12, 12, 14))
         ).apply {
-            cornerRadius = dp(30).toFloat()
-            setStroke(dp(1), Color.rgb(53, 53, 56))
+            cornerRadius = dp(22).toFloat()
+            setStroke(dp(1), Color.rgb(48, 48, 52))
         }
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = glassBackground
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            elevation = dp(10).toFloat()
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            elevation = dp(8).toFloat()
             setOnClickListener { openFullPlayer() }
         }
 
@@ -879,7 +879,7 @@ class MainActivity : Activity() {
             contentDescription = "Current song artwork"
             setOnClickListener { openFullPlayer() }
         }
-        shell.addView(cover, LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+        shell.addView(cover, LinearLayout.LayoutParams(dp(60), dp(60)).apply {
             rightMargin = dp(13)
         })
 
@@ -888,14 +888,14 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setOnClickListener { openFullPlayer() }
         }
-        details.addView(text(currentTrackTitle.substringBefore(" — "), 16f, Color.WHITE, true).apply {
+        details.addView(text(currentTrackTitle.substringBefore(" — "), 15f, Color.WHITE, true).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
         val artist = currentTrackForLibrary().artist.ifBlank {
             currentTrackTitle.substringAfter(" — ", "Online audio")
         }
-        details.addView(text(artist, 12f, Color.rgb(205, 199, 215), false).apply {
+        details.addView(text(artist, 11f, Color.rgb(166, 166, 176), false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, margin(0, 3, 0, 0))
@@ -904,11 +904,11 @@ class MainActivity : Activity() {
         fun miniIcon(glyph: String, action: () -> Unit, primary: Boolean = false): TextView =
             TextView(this).apply {
                 text = glyph
-                textSize = if (primary) 23f else 21f
+                textSize = if (primary) 22f else 20f
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(246, 242, 250))
                 if (primary) {
-                    background = rounded(Color.rgb(47, 43, 53), 18)
+                    background = rounded(Color.rgb(42, 42, 47), 16)
                 }
                 setOnClickListener {
                     it.isPressed = false
@@ -922,13 +922,13 @@ class MainActivity : Activity() {
         }, true).apply {
             contentDescription = if (exoPlayer?.isPlaying == true) "Pause" else "Play"
         }
-        shell.addView(playPauseButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-            leftMargin = dp(8)
+        shell.addView(playPauseButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            leftMargin = dp(6)
         })
         shell.addView(miniIcon("»", { transitionSkip(true) }).apply {
             contentDescription = "Next track"
-        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-            leftMargin = dp(4)
+        }, LinearLayout.LayoutParams(dp(40), dp(44)).apply {
+            leftMargin = dp(2)
         })
 
         uiHandler.removeCallbacks(progressUpdater)
