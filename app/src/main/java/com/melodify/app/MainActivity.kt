@@ -937,25 +937,20 @@ class MainActivity : Activity() {
     }
 
     private fun renderNowPlaying() {
-        if (themePreset == "Royal Touch") {
-            val royalPlayerHeader = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = roundedGradient()
-                setPadding(dp(16), dp(13), dp(16), dp(13))
-                elevation = dp(4).toFloat()
-            }
-            royalPlayerHeader.addView(text("MELODIFY  /  ROYAL LISTENING ROOM", 10f, 0xFFFFD98A.toInt(), true).apply { letterSpacing = 0.15f })
-            royalPlayerHeader.addView(text("Made for the music.", 20f, Color.WHITE, true), margin(0, 5, 0, 2))
-            royalPlayerHeader.addView(text("A little more gold. A lot more soul.", 11f, 0xFFD2C3A5.toInt(), false))
-            content.addView(royalPlayerHeader, margin(0, 0, 0, 16))
+        val playerTop = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(4), dp(2), dp(10))
         }
+        playerTop.addView(text("MELODIFY", 10f, Color.rgb(157, 157, 165), true).apply { letterSpacing = 0.18f })
+        playerTop.addView(text("Now playing", 27f, Color.rgb(245, 245, 247), true), margin(0, 4, 0, 0))
+        content.addView(playerTop, margin(0, 0, 0, 8))
         val nowHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        heading.addView(text("NOW PLAYING", 11f, accent, true).apply { letterSpacing = 0.18f })
-        heading.addView(text("Your music. Full screen.", 23f, Color.WHITE, true), margin(0, 5, 0, 0))
+        heading.addView(text("LISTENING NOW", 10f, Color.rgb(157, 157, 165), true).apply { letterSpacing = 0.16f })
+        heading.addView(text("Your current track", 17f, Color.rgb(245, 245, 247), true), margin(0, 4, 0, 0))
         nowHeader.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         nowHeader.addView(text("♫", 25f, accent, true).apply {
             gravity = Gravity.CENTER
@@ -983,7 +978,7 @@ class MainActivity : Activity() {
         }
         val cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = rounded(Color.rgb(36, 25, 58), 18)
+            background = rounded(Color.rgb(36, 36, 42), 18)
             visibility = if (currentArtworkUrl.isNullOrBlank()) View.GONE else View.VISIBLE
             currentArtworkUrl?.let { loadArtwork(it, this) }
         }
@@ -992,21 +987,21 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             visibility = if (currentArtworkUrl.isNullOrBlank()) View.VISIBLE else View.GONE
         })
-        artwork.addView(text("MELODIFY • AUDIO", 10f, 0xFFE8DFFF.toInt(), true).apply {
+        artwork.addView(text("MELODIFY  •  NOW PLAYING", 10f, Color.rgb(157, 157, 165), true).apply {
             letterSpacing = 0.2f
             gravity = Gravity.CENTER
         }, margin(0, 10, 0, 0))
         content.addView(artwork, LinearLayout.LayoutParams(-1, dp(artworkHeight)))
 
-        content.addView(text(currentTrackTitle, 22f, Color.WHITE, true).apply {
+        content.addView(text(currentTrackTitle, 21f, Color.rgb(245, 245, 247), true).apply {
             maxLines = 2
             gravity = Gravity.CENTER
         }, margin(0, 20, 0, 5))
-        content.addView(text(currentTrackForLibrary().artist.ifBlank { "Unknown artist" }, 14f, accent, true).apply {
+        content.addView(text(currentTrackForLibrary().artist.ifBlank { "Unknown artist" }, 14f, Color.rgb(157, 157, 165), false).apply {
             gravity = Gravity.CENTER
             maxLines = 1
         }, margin(0, 0, 0, 7))
-        content.addView(text(nowPlayingLabel, 11f, muted, false).apply {
+        content.addView(text(nowPlayingLabel, 11f, Color.rgb(157, 157, 165), false).apply {
             gravity = Gravity.CENTER
             background = rounded(panel, 20)
             setPadding(dp(12), dp(6), dp(12), dp(6))
