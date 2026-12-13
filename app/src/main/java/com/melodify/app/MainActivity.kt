@@ -1176,60 +1176,75 @@ class MainActivity : Activity() {
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-        }
-        val shuffle = actionButton("🔀").apply {
-            setOnClickListener {
-                shuffleEnabled = !shuffleEnabled
-                exoPlayer?.shuffleModeEnabled = shuffleEnabled
-                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("shuffle_enabled", shuffleEnabled).apply()
-                render("NOW_PLAYING")
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(25, 23, 20))
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), Color.rgb(91, 72, 43))
             }
         }
-        controls.addView(actionButton("⏮️").apply {
-            setOnClickListener {
-                val p = exoPlayer
-                if (p != null && p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
-                else Toast.makeText(this@MainActivity, "No previous track", Toast.LENGTH_SHORT).show()
+        fun playerControl(glyph: String, description: String, active: Boolean = false, onAction: () -> Unit): TextView =
+            TextView(this).apply {
+                text = glyph
+                contentDescription = description
+                gravity = Gravity.CENTER
+                textSize = 23f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (active) accent else Color.rgb(226, 222, 214))
+                background = if (active) rounded(Color.rgb(66, 52, 32), 18) else rounded(Color.TRANSPARENT, 18)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onAction() }
             }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f))
-        controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        controls.addView(shuffle, LinearLayout.LayoutParams(0, dp(46), 1f))
-        controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        val play = Button(this).apply {
+        val shuffle = playerControl("⤨", "Shuffle", shuffleEnabled) {
+            shuffleEnabled = !shuffleEnabled
+            exoPlayer?.shuffleModeEnabled = shuffleEnabled
+            getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("shuffle_enabled", shuffleEnabled).apply()
+            render("NOW_PLAYING")
+        }
+        controls.addView(playerControl("⏮", "Previous track") {
+            val p = exoPlayer
+            if (p != null && p.hasPreviousMediaItem()) p.seekToPreviousMediaItem()
+            else Toast.makeText(this@MainActivity, "No previous track", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        controls.addView(shuffle, LinearLayout.LayoutParams(0, dp(52), 1f))
+        val play = TextView(this).apply {
             text = if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶"
-            textSize = 23f
-            setTextColor(Color.WHITE)
-            background = rounded(accent, 30)
+            contentDescription = if (exoPlayer?.isPlaying == true) "Pause" else "Play"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(28, 24, 18))
+            background = GradientDrawable().apply {
+                setColor(accent)
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), Color.rgb(245, 218, 166))
+            }
+            elevation = dp(5).toFloat()
             setOnClickListener { togglePlayback(); render("NOW_PLAYING") }
         }
-        controls.addView(play, LinearLayout.LayoutParams(dp(64), dp(58)))
-        controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        controls.addView(actionButton("⏭️").apply {
-            setOnClickListener {
-                val p = exoPlayer
-                if (p != null && p.hasNextMediaItem()) p.seekToNextMediaItem()
-                else Toast.makeText(this@MainActivity, "No next track", Toast.LENGTH_SHORT).show()
-            }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f))
-        controls.addView(View(this), LinearLayout.LayoutParams(dp(5), 1))
-        val repeat = actionButton(if (repeatMode == Player.REPEAT_MODE_ONE) "🔂" else "🔁").apply {
-            contentDescription = when (repeatMode) {
+        controls.addView(play, LinearLayout.LayoutParams(dp(66), dp(58)))
+        controls.addView(playerControl("⏭", "Next track") {
+            val p = exoPlayer
+            if (p != null && p.hasNextMediaItem()) p.seekToNextMediaItem()
+            else Toast.makeText(this@MainActivity, "No next track", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        val repeat = playerControl(if (repeatMode == Player.REPEAT_MODE_ONE) "↻¹" else "↻",
+            when (repeatMode) {
                 Player.REPEAT_MODE_ONE -> "Repeat one"
                 Player.REPEAT_MODE_ALL -> "Repeat all"
                 else -> "Repeat off"
+            }, repeatMode != Player.REPEAT_MODE_OFF) {
+            repeatMode = when (repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
             }
-            setOnClickListener {
-                repeatMode = when (repeatMode) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
-                }
-                exoPlayer?.repeatMode = repeatMode
-                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("repeat_mode", repeatMode).apply()
-                render("NOW_PLAYING")
-            }
+            exoPlayer?.repeatMode = repeatMode
+            getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putInt("repeat_mode", repeatMode).apply()
+            render("NOW_PLAYING")
         }
-        controls.addView(repeat, LinearLayout.LayoutParams(0, dp(46), 1f))
+        controls.addView(repeat, LinearLayout.LayoutParams(0, dp(52), 1f))
         content.addView(controls, margin(0, 8, 0, 16))
 
         val playingTrack = currentTrackForLibrary()
