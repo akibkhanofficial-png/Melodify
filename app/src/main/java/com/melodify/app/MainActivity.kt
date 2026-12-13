@@ -889,6 +889,11 @@ class MainActivity : Activity() {
     }
 
     private fun miniPlayer(): View {
+        val miniContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.rgb(17, 17, 19), 22)
+            clipToOutline = true
+        }
         val glassBackground = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(Color.rgb(29, 29, 32), Color.rgb(12, 12, 14))
@@ -965,9 +970,34 @@ class MainActivity : Activity() {
             leftMargin = dp(2)
         })
 
+        miniContainer.addView(shell, LinearLayout.LayoutParams(-1, -2))
+        miniProgressSeekBar = SeekBar(this).apply {
+            max = (exoPlayer?.duration ?: 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1)
+            progress = (exoPlayer?.currentPosition ?: 0L).coerceAtMost(max.toLong()).toInt()
+            setPadding(dp(10), 0, dp(10), 0)
+            thumb = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            progressTintList = android.content.res.ColorStateList.valueOf(accent)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(66, 66, 72))
+            contentDescription = "Playback progress"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {}
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    val player = exoPlayer ?: return
+                    if (player.mediaItemCount > 0 && player.duration > 0L) {
+                        player.seekTo(bar?.progress?.toLong() ?: 0L)
+                    }
+                }
+            })
+        }
+        miniContainer.addView(miniProgressSeekBar, LinearLayout.LayoutParams(-1, dp(7)).apply {
+            leftMargin = dp(7)
+            rightMargin = dp(7)
+            bottomMargin = dp(2)
+        })
         uiHandler.removeCallbacks(progressUpdater)
         uiHandler.post(progressUpdater)
-        return shell
+        return miniContainer
     }
 
     private fun renderNowPlaying() {
