@@ -507,7 +507,21 @@ class MainActivity : Activity() {
             heroText.addView(text("Nothing here yet", 18f, Color.LTGRAY, true), margin(0, 0, 0, 7))
             heroText.addView(text("Play something and it shows up here", 27f, Color.WHITE, true).apply {
                 maxLines = 2
-            })
+            }, margin(0, 0, 0, 14))
+            val exploreButton = TextView(this).apply {
+                text = "⌕  Explore music"
+                textSize = 14f
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(35, 35, 35))
+                background = rounded(Color.rgb(235, 235, 235), 26)
+                setOnClickListener {
+                    pendingHomeSearchQuery = "trending Bollywood songs"
+                    searchFilter = "All"
+                    render("SEARCH")
+                }
+            }
+            heroText.addView(exploreButton, LinearLayout.LayoutParams(dp(166), dp(48)))
         }
         hero.addView(heroText, android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM))
         content.addView(hero, LinearLayout.LayoutParams(-1, dp(385)).apply {
