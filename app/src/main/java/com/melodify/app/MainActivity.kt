@@ -993,8 +993,17 @@ class MainActivity : Activity() {
         miniContainer.addView(miniProgressSeekBar, LinearLayout.LayoutParams(-1, dp(7)).apply {
             leftMargin = dp(7)
             rightMargin = dp(7)
-            bottomMargin = dp(2)
+            bottomMargin = dp(1)
         })
+        miniProgressLabel = text(
+            "${formatMillis((exoPlayer?.currentPosition ?: 0L).coerceAtLeast(0L))} / ${(exoPlayer?.duration ?: 0L).takeIf { it > 0L }?.let { formatMillis(it) } ?: "--:--"}",
+            9f, Color.rgb(155, 155, 165), false
+        ).apply {
+            gravity = Gravity.END
+            setPadding(0, 0, dp(10), 0)
+            contentDescription = "Current playback time and track duration"
+        }
+        miniContainer.addView(miniProgressLabel, LinearLayout.LayoutParams(-1, dp(16)))
         uiHandler.removeCallbacks(progressUpdater)
         uiHandler.post(progressUpdater)
         return miniContainer
