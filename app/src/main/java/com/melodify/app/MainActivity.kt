@@ -378,6 +378,7 @@ class MainActivity : Activity() {
     }
 
     private fun render(tab: String) {
+        val previousTab = currentTab
         currentTab = tab
         if (tab != "NOW_PLAYING") {
             stopAudioVisualizer()
@@ -400,6 +401,18 @@ class MainActivity : Activity() {
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         if (currentTab != "NOW_PLAYING" && hasMiniPlayerContent()) page.addView(miniPlayer(), margin(0, 8, 0, 4))
         page.addView(bottomNav())
+
+        // Smooth Mochy-inspired vertical transition when opening or dismissing the full player.
+        if (tab == "NOW_PLAYING" || previousTab == "NOW_PLAYING") {
+            page.alpha = 0f
+            page.translationY = if (tab == "NOW_PLAYING") dp(28).toFloat() else -dp(14).toFloat()
+            page.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(220L)
+                .setInterpolator(AccelerateDecelerateInterpolator())
+                .start()
+        }
     }
 
     private fun renderHome() {
