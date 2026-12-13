@@ -77,6 +77,7 @@ class MainActivity : Activity() {
     private lateinit var page: LinearLayout
     private lateinit var content: LinearLayout
     private var currentTab = "HOME"
+    private var homeCatalogRequested = false
     private var playerReturnTab = "HOME"
     private var exoPlayer: ExoPlayer? = null
     private var currentStreamUrl: String? = null
@@ -410,98 +411,210 @@ class MainActivity : Activity() {
 
     private fun renderRoyalTouchHome() {
         val gold = Color.rgb(220, 184, 112)
-        val goldSoft = Color.rgb(171, 139, 83)
-        val ivory = Color.rgb(239, 225, 194)
+        val ivory = Color.rgb(245, 245, 245)
+        val playing = hasMiniPlayerContent() && exoPlayer?.currentMediaItem != null
 
-        content.addView(text("WELCOME BACK", 10f, gold, true), margin(0, 8, 0, 3))
-        content.addView(text("Your sound, your sanctuary", 24f, ivory, true), margin(0, 0, 0, 5))
-        content.addView(text("A little gold in every note.", 12f, muted, false), margin(0, 0, 0, 16))
+        // Compact Mochy-inspired top bar: app mark on the left, profile shortcut on the right.
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(8))
+        }
+        val brandMark = TextView(this).apply {
+            text = "▷"
+            textSize = 38f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setOnClickListener { render("HOME") }
+        }
+        topBar.addView(brandMark, LinearLayout.LayoutParams(dp(58), dp(58)))
+        topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val profile = TextView(this).apply {
+            text = "♙"
+            textSize = 27f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(28, 28, 30), 50)
+            setOnClickListener { render("SETTINGS") }
+        }
+        topBar.addView(profile, LinearLayout.LayoutParams(dp(54), dp(54)))
+        content.addView(topBar, margin(0, 0, 0, 8))
 
-        val hero = LinearLayout(this).apply {
+        // Large artwork-led now-playing canvas. When idle, retain the same space
+        // and show the empty-state message just like the supplied reference.
+        val hero = android.widget.FrameLayout(this).apply {
+            background = rounded(Color.rgb(8, 8, 9), 22)
+            clipToOutline = true
+            minimumHeight = dp(385)
+        }
+        if (playing && !currentArtworkUrl.isNullOrBlank()) {
+            val artworkBackdrop = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                alpha = 0.58f
+                currentArtworkUrl?.let { loadArtwork(it, this) }
+                contentDescription = "Now playing background artwork"
+            }
+            hero.addView(artworkBackdrop, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        val shade = View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x33000000, 0x66000000, 0xF5000000.toInt())
+            )
+        }
+        hero.addView(shade, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val heroText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.BOTTOM
-            setPadding(dp(18), dp(18), dp(18), dp(16))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(104, 78, 39), Color.rgb(39, 31, 20), Color.rgb(18, 17, 14))
-            ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), goldSoft)
-            }
-            minimumHeight = dp(190)
+            setPadding(dp(18), dp(18), dp(18), dp(20))
         }
-        hero.addView(text("FEATURED EXPERIENCE", 10f, gold, true))
-        hero.addView(text("The Golden Hour\nListening Sessions", 23f, ivory, true), margin(0, 9, 0, 5))
-        hero.addView(text("Curated sound for your finest moments", 11f, Color.rgb(211, 198, 173), false))
-        val heroActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val playHero = TextView(this).apply {
-            text = "▶"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(25, 21, 14))
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(gold) }
-            setOnClickListener { render("SEARCH") }
-        }
-        heroActions.addView(playHero, LinearLayout.LayoutParams(dp(44), dp(44)).apply { topMargin = dp(12); rightMargin = dp(10) })
-        heroActions.addView(text("EXPLORE MUSIC  →", 10f, gold, true).apply {
-            setOnClickListener { render("SEARCH") }
-        })
-        hero.addView(heroActions)
-        content.addView(hero, margin(0, 0, 0, 22))
-
-        val moodHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        moodHeader.addView(text("Curated for your mood", 20f, ivory, true), LinearLayout.LayoutParams(0, -2, 1f))
-        moodHeader.addView(text("SEE ALL  →", 10f, gold, true).apply { setOnClickListener { render("SEARCH") } })
-        content.addView(moodHeader, margin(0, 0, 0, 12))
-        val moods = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        moods.addView(artCard("Deep Velvet\nJazz", "FLOATING CALM", intArrayOf(0xFF61452B.toInt(),0xFF17130F.toInt()), "♫"),
-            LinearLayout.LayoutParams(dp(142), dp(174)).apply { rightMargin = dp(10) })
-        moods.addView(artCard("Midnight\nPiano", "SLOW EVENING", intArrayOf(0xFF39485B.toInt(),0xFF15171B.toInt()), "♪"),
-            LinearLayout.LayoutParams(dp(142), dp(174)).apply { rightMargin = dp(10) })
-        moods.addView(artCard("Golden Era\nSoul", "TIMELESS CLASSICS", intArrayOf(0xFF8A6B37.toInt(),0xFF211A10.toInt()), "◉"),
-            LinearLayout.LayoutParams(dp(142), dp(174)))
-        content.addView(android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(moods)
-        })
-
-        val recent = collectionTracks("recent").take(4)
-        val recentHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        recentHeader.addView(text("Recently played", 20f, ivory, true), LinearLayout.LayoutParams(0, -2, 1f))
-        recentHeader.addView(text("SEE ALL  →", 10f, gold, true).apply { setOnClickListener { render("LIBRARY") } })
-        content.addView(recentHeader, margin(0, 22, 0, 12))
-        recent.forEach { track ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = rounded(Color.rgb(35, 30, 22), 15)
-                setPadding(dp(10), dp(9), dp(12), dp(9))
-            }
-            val art = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                background = roundedGradient()
-                track.artworkUrl?.let { loadArtwork(it, this) }
-            }
-            row.addView(art, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(11) })
-            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            info.addView(text(track.title, 14f, ivory, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-            info.addView(text(track.artist, 11f, muted, false).apply { maxLines = 1 }, margin(0, 3, 0, 0))
-            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(text("▶", 17f, gold, true).apply {
+        if (playing) {
+            heroText.addView(text("NOW PLAYING", 13f, Color.LTGRAY, true), margin(0, 0, 0, 6))
+            heroText.addView(text(currentTrackTitle, 25f, Color.WHITE, true).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, margin(0, 0, 0, 12))
+            val heroPause = TextView(this).apply {
+                text = if (exoPlayer?.isPlaying == true) "Ⅱ  Pause" else "▶  Play"
+                textSize = 16f
+                gravity = Gravity.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(35, 35, 35))
+                background = rounded(Color.rgb(235, 235, 235), 28)
                 setOnClickListener {
-                    queueTracks.clear()
-                    queueTracks.addAll(recent)
-                    playQueuedTrack(track)
+                    togglePlayback()
+                    render("HOME")
                 }
-            }, LinearLayout.LayoutParams(dp(34), -2))
-            row.setOnClickListener {
+            }
+            heroText.addView(heroPause, LinearLayout.LayoutParams(dp(142), dp(54)))
+            hero.setOnClickListener { openFullPlayer() }
+        } else {
+            heroText.addView(text("Nothing here yet", 18f, Color.LTGRAY, true), margin(0, 0, 0, 7))
+            heroText.addView(text("Play something and it shows up here", 27f, Color.WHITE, true).apply {
+                maxLines = 2
+            })
+        }
+        hero.addView(heroText, android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM))
+        content.addView(hero, LinearLayout.LayoutParams(-1, dp(385)).apply {
+            bottomMargin = dp(24)
+        })
+
+        val sectionHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        sectionHeader.addView(text("FOR YOU", 13f, Color.GRAY, true))
+        sectionHeader.addView(text("Recommended for you", 21f, Color.WHITE, true), margin(0, 2, 0, 12))
+        content.addView(sectionHeader)
+
+        val recent = collectionTracks("recent")
+        val recommendationTracks = when {
+            queueTracks.isNotEmpty() -> queueTracks.take(8).toList()
+            recent.isNotEmpty() -> recent.take(8)
+            else -> emptyList()
+        }
+        if (recommendationTracks.isNotEmpty()) {
+            recommendationTracks.take(6).forEach { track ->
+                content.addView(homeRecommendationRow(track, recommendationTracks), margin(0, 0, 0, 7))
+            }
+        } else {
+            val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            content.addView(results)
+            if (!homeCatalogRequested) {
+                homeCatalogRequested = true
+                searchCatalog("trending Bollywood songs", results)
+            } else {
+                content.addView(text("Finding music for you…", 13f, Color.GRAY, false), margin(0, 4, 0, 12))
+            }
+        }
+
+        content.addView(text("Try something new", 18f, Color.WHITE, true), margin(0, 22, 0, 10))
+        val discover = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            Triple("Bollywood", "Bollywood latest songs", 0xFF633C2E.toInt()),
+            Triple("Punjabi", "Punjabi hits", 0xFF3D4C57.toInt()),
+            Triple("Haryanvi", "Haryanvi songs", 0xFF5B4B2E.toInt())
+        ).forEach { item ->
+            val tile = TextView(this).apply {
+                text = item.first
+                textSize = 14f
+                gravity = Gravity.BOTTOM or Gravity.START
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(13), dp(12), dp(13), dp(13))
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(item.third, Color.rgb(15, 15, 16))).apply { cornerRadius = dp(17).toFloat() }
+                setOnClickListener {
+                    searchFilter = "All"
+                    render("SEARCH")
+                }
+            }
+            discover.addView(tile, LinearLayout.LayoutParams(0, dp(100), 1f).apply {
+                rightMargin = dp(8)
+            })
+        }
+        content.addView(discover)
+    }
+
+    private fun homeRecommendationRow(track: Track, tracks: List<Track>): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(3), dp(4), dp(3))
+            setOnClickListener {
                 queueTracks.clear()
-                queueTracks.addAll(recent)
+                queueTracks.addAll(tracks)
                 playQueuedTrack(track)
             }
-            content.addView(row, margin(0, 0, 0, 8))
         }
-        if (recent.isEmpty()) content.addView(infoPanel("Your recent music", "Songs you play will appear here for quick access."), margin(0, 0, 0, 8))
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(Color.rgb(30, 30, 32), 15)
+            clipToOutline = true
+            track.artworkUrl?.let { loadArtwork(it, this) }
+            contentDescription = "Song cover"
+        }
+        row.addView(cover, LinearLayout.LayoutParams(dp(68), dp(68)).apply {
+            rightMargin = dp(13)
+        })
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        labels.addView(text(track.title, 16f, Color.WHITE, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        labels.addView(text(track.artist, 13f, Color.GRAY, false).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, margin(0, 3, 0, 0))
+        row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+        val more = TextView(this).apply {
+            text = "•••"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(35, 35, 37), 40)
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setItems(arrayOf("Play now", "Add to favourites", "Add to playlist")) { _, which ->
+                        when (which) {
+                            0 -> {
+                                queueTracks.clear()
+                                queueTracks.addAll(tracks)
+                                playQueuedTrack(track)
+                            }
+                            1 -> {
+                                val added = toggleFavourite(track)
+                                Toast.makeText(this@MainActivity, if (added) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
+                            }
+                            2 -> showAddToPlaylistDialog(track)
+                        }
+                    }.show()
+            }
+        }
+        row.addView(more, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            leftMargin = dp(7)
+        })
+        return row
     }
 
     private fun renderDefaultHome() {
@@ -3779,14 +3892,20 @@ class MainActivity : Activity() {
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = rounded(if (lightTheme) Color.rgb(236, 232, 245) else Color.rgb(22, 23, 39), 25)
-            elevation = dp(12).toFloat()
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xEE29292B.toInt(), 0xF00F1012.toInt())
+            ).apply {
+                cornerRadius = dp(36).toFloat()
+                setStroke(dp(1), 0x553F3F42)
+            }
+            elevation = dp(14).toFloat()
         }
         val items = listOf(
             Triple("HOME", "⌂", "Home"),
             Triple("SEARCH", "⌕", "Search"),
-            Triple("LIBRARY", "▤", "Library"),
+            Triple("LIBRARY", "▣", "Library"),
             Triple("SETTINGS", "⚙", "Settings")
         )
         items.forEach { (tab, glyph, label) ->
@@ -3794,30 +3913,19 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(3), dp(7), dp(3), dp(7))
-                background = if (selected) rounded(
-                    if (lightTheme) Color.rgb(218, 207, 246) else Color.rgb(63, 43, 96), 18
-                ) else rounded(Color.TRANSPARENT, 18)
+                background = if (selected) rounded(0x665F6063, 30) else rounded(Color.TRANSPARENT, 30)
                 setOnClickListener { render(tab) }
             }
             val icon = TextView(this).apply {
                 text = glyph
-                textSize = 22f
+                textSize = 29f
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (selected) accent else muted)
-            }
-            val caption = TextView(this).apply {
-                text = label
-                textSize = 10f
-                gravity = Gravity.CENTER
-                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (selected) accent else muted)
-                setPadding(0, dp(2), 0, 0)
+                setTextColor(Color.WHITE)
+                contentDescription = label
             }
             item.addView(icon)
-            item.addView(caption)
-            shell.addView(item, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+            shell.addView(item, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
                 leftMargin = dp(3)
                 rightMargin = dp(3)
             })
