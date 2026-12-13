@@ -3912,17 +3912,27 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 background = if (selected) rounded(0x665F6063, 30) else rounded(Color.TRANSPARENT, 30)
+                setPadding(dp(2), dp(5), dp(2), dp(4))
                 setOnClickListener { render(tab) }
             }
             val icon = TextView(this).apply {
                 text = glyph
-                textSize = 29f
+                textSize = 24f
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
+                setTextColor(if (selected) Color.WHITE else 0xFFB8B8BC.toInt())
                 contentDescription = label
             }
+            val caption = TextView(this).apply {
+                text = label
+                textSize = 10f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setTextColor(if (selected) Color.WHITE else 0xFF99999F.toInt())
+                typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            }
             item.addView(icon)
+            item.addView(caption, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(1) })
             shell.addView(item, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
                 leftMargin = dp(3)
                 rightMargin = dp(3)
