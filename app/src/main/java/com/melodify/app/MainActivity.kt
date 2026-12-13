@@ -1329,6 +1329,7 @@ class MainActivity : Activity() {
                     if (!selected) setStroke(dp(1), line)
                 }
                 setOnClickListener {
+                    pendingHomeSearchQuery = query.text.toString()
                     searchFilter = filter
                     render("SEARCH")
                 }
