@@ -78,6 +78,7 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private var currentTab = "HOME"
     private var homeCatalogRequested = false
+    private var pendingHomeSearchQuery = ""
     private var playerReturnTab = "HOME"
     private var exoPlayer: ExoPlayer? = null
     private var currentStreamUrl: String? = null
@@ -558,6 +559,7 @@ class MainActivity : Activity() {
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                     intArrayOf(item.third, Color.rgb(15, 15, 16))).apply { cornerRadius = dp(17).toFloat() }
                 setOnClickListener {
+                    pendingHomeSearchQuery = item.second
                     searchFilter = "All"
                     render("SEARCH")
                 }
@@ -1194,6 +1196,9 @@ class MainActivity : Activity() {
                 setStroke(dp(1), line)
             }
         }
+        val initialHomeQuery = pendingHomeSearchQuery
+        pendingHomeSearchQuery = ""
+        if (initialHomeQuery.isNotBlank()) query.setText(initialHomeQuery)
         content.addView(query, LinearLayout.LayoutParams(-1, dp(54)))
 
         val runSearch = {
@@ -1318,6 +1323,7 @@ class MainActivity : Activity() {
         }
         content.addView(filterRow)
         content.addView(results, margin(0, 17, 0, 0))
+        if (initialHomeQuery.isNotBlank()) runSearch()
     }
 
     private fun renderDefaultSearch() {
