@@ -569,20 +569,25 @@ class MainActivity : Activity() {
                 gravity = Gravity.BOTTOM or Gravity.START
                 setTextColor(Color.WHITE)
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(13), dp(12), dp(13), dp(13))
+                setPadding(dp(15), dp(12), dp(15), dp(14))
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                     intArrayOf(item.third, Color.rgb(15, 15, 16))).apply { cornerRadius = dp(17).toFloat() }
+                contentDescription = "Explore " + item.first + " music"
                 setOnClickListener {
                     pendingHomeSearchQuery = item.second
                     searchFilter = "All"
                     render("SEARCH")
                 }
             }
-            discover.addView(tile, LinearLayout.LayoutParams(0, dp(100), 1f).apply {
-                rightMargin = dp(8)
+            discover.addView(tile, LinearLayout.LayoutParams(dp(142), dp(104)).apply {
+                rightMargin = dp(10)
             })
         }
-        content.addView(discover)
+        content.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(discover)
+        })
     }
 
     private fun homeRecommendationRow(track: Track, tracks: List<Track>): View {
