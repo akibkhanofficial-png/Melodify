@@ -428,7 +428,20 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setOnClickListener { render("HOME") }
         }
-        topBar.addView(brandMark, LinearLayout.LayoutParams(dp(58), dp(58)))
+        topBar.addView(brandMark, LinearLayout.LayoutParams(dp(52), dp(58)))
+        val brandText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3), 0, 0, 0)
+            setOnClickListener { render("HOME") }
+        }
+        brandText.addView(text("MELODIFY", 16f, ivory, true).apply {
+            letterSpacing = 0.12f
+        })
+        brandText.addView(text("MUSIC PLAYER", 9f, gold, true).apply {
+            letterSpacing = 0.18f
+        }, margin(0, 2, 0, 0))
+        topBar.addView(brandText, LinearLayout.LayoutParams(-2, dp(50)))
         topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val profile = TextView(this).apply {
             text = "♙"
