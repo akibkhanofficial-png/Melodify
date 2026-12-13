@@ -1060,6 +1060,34 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             visibility = if (currentArtworkUrl.isNullOrBlank()) View.VISIBLE else View.GONE
         })
+        // Mochy-inspired artwork gestures: swipe down to collapse, left/right to change track.
+        var artworkDownX = 0f
+        var artworkDownY = 0f
+        artwork.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    artworkDownX = event.x
+                    artworkDownY = event.y
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val deltaX = event.x - artworkDownX
+                    val deltaY = event.y - artworkDownY
+                    val threshold = dp(64).toFloat()
+                    if (kotlin.math.abs(deltaY) > kotlin.math.abs(deltaX) && deltaY > threshold) {
+                        render(playerReturnTab.takeIf { it != "NOW_PLAYING" } ?: "HOME")
+                    } else if (kotlin.math.abs(deltaX) > threshold && kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY)) {
+                        transitionSkip(deltaX < 0f)
+                    }
+                    view.performClick()
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+        artwork.isClickable = true
+        artwork.setOnClickListener { /* Artwork tap intentionally leaves playback unchanged. */ }
         artwork.addView(text("MELODIFY  •  NOW PLAYING", 10f, Color.rgb(157, 157, 165), true).apply {
             letterSpacing = 0.2f
             gravity = Gravity.CENTER
