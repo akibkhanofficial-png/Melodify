@@ -3911,8 +3911,14 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = if (selected) rounded(0x665F6063, 30) else rounded(Color.TRANSPARENT, 30)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(24).toFloat()
+                    setColor(if (selected) Color.rgb(65, 65, 70) else Color.TRANSPARENT)
+                    if (selected) setStroke(dp(1), Color.rgb(94, 94, 101))
+                }
                 setPadding(dp(2), dp(5), dp(2), dp(4))
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { render(tab) }
             }
             val icon = TextView(this).apply {
@@ -3933,6 +3939,18 @@ class MainActivity : Activity() {
             }
             item.addView(icon)
             item.addView(caption, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(1) })
+            if (selected) {
+                val indicator = View(this).apply {
+                    background = rounded(Color.WHITE, 4)
+                }
+                item.addView(indicator, LinearLayout.LayoutParams(dp(16), dp(3)).apply {
+                    topMargin = dp(3)
+                })
+            } else {
+                item.addView(View(this), LinearLayout.LayoutParams(dp(16), dp(3)).apply {
+                    topMargin = dp(3)
+                })
+            }
             shell.addView(item, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
                 leftMargin = dp(3)
                 rightMargin = dp(3)
