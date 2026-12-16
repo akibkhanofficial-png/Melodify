@@ -1082,8 +1082,18 @@ class MainActivity : Activity() {
         val artwork = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = roundedGradient()
-            elevation = dp(8).toFloat()
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Color.argb(62, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                    Color.rgb(34, 32, 35),
+                    Color.rgb(15, 15, 18)
+                )
+            ).apply {
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), Color.argb(105, Color.red(accent), Color.green(accent), Color.blue(accent)))
+            }
+            elevation = dp(10).toFloat()
             setPadding(dp(if (playerLayoutPreference == "Compact") 10 else 18), dp(12), dp(if (playerLayoutPreference == "Compact") 10 else 18), dp(12))
         }
         val cover = ImageView(this).apply {
