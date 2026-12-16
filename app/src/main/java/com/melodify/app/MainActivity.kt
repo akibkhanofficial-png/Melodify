@@ -1022,6 +1022,25 @@ class MainActivity : Activity() {
         return miniContainer
     }
 
+    // Lightweight entrance motion for artwork and metadata whenever the active track changes.
+    private fun animateTrackChange(view: View) {
+        view.animate().cancel()
+        view.alpha = 0f
+        view.translationY = dp(12).toFloat()
+        view.scaleX = 0.97f
+        view.scaleY = 0.97f
+        view.post {
+            view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(320L)
+                .setInterpolator(AccelerateDecelerateInterpolator())
+                .start()
+        }
+    }
+
     private fun renderNowPlaying() {
         val playerTop = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1072,6 +1091,7 @@ class MainActivity : Activity() {
             currentArtworkUrl?.let { loadArtwork(it, this) }
         }
         artwork.addView(cover, LinearLayout.LayoutParams(-1, dp(coverHeight)))
+        animateTrackChange(cover)
         artwork.addView(text("♫", 92f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             visibility = if (currentArtworkUrl.isNullOrBlank()) View.VISIBLE else View.GONE
@@ -1110,14 +1130,18 @@ class MainActivity : Activity() {
         }, margin(0, 10, 0, 0))
         content.addView(artwork, LinearLayout.LayoutParams(-1, dp(artworkHeight)))
 
-        content.addView(text(currentTrackTitle, 21f, Color.rgb(245, 245, 247), true).apply {
+        val trackTitleView = text(currentTrackTitle, 21f, Color.rgb(245, 245, 247), true).apply {
             maxLines = 2
             gravity = Gravity.CENTER
-        }, margin(0, 20, 0, 5))
-        content.addView(text(currentTrackForLibrary().artist.ifBlank { "Unknown artist" }, 14f, Color.rgb(157, 157, 165), false).apply {
+        }
+        content.addView(trackTitleView, margin(0, 20, 0, 5))
+        animateTrackChange(trackTitleView)
+        val trackArtistView = text(currentTrackForLibrary().artist.ifBlank { "Unknown artist" }, 14f, Color.rgb(157, 157, 165), false).apply {
             gravity = Gravity.CENTER
             maxLines = 1
-        }, margin(0, 0, 0, 7))
+        }
+        content.addView(trackArtistView, margin(0, 0, 0, 7))
+        animateTrackChange(trackArtistView)
         content.addView(text(nowPlayingLabel, 11f, Color.rgb(157, 157, 165), false).apply {
             gravity = Gravity.CENTER
             background = rounded(panel, 20)
