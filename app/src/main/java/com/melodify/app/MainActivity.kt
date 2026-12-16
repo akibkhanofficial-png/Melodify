@@ -436,6 +436,7 @@ class MainActivity : Activity() {
         }
         val brandMark = TextView(this).apply {
             text = "▷"
+            contentDescription = "Melodify home"
             textSize = 38f
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
@@ -459,6 +460,7 @@ class MainActivity : Activity() {
         topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val profile = TextView(this).apply {
             text = "♙"
+            contentDescription = "Open settings and profile options"
             textSize = 27f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -1353,6 +1355,17 @@ class MainActivity : Activity() {
             textSize = 15f
             setSingleLine(true)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                    val term = text.toString().trim()
+                    if (term.isBlank()) error = "Enter a song or artist"
+                    else {
+                        results.removeAllViews()
+                        searchCatalog(term, results, searchFilter)
+                    }
+                    true
+                } else false
+            }
             setPadding(dp(16), 0, dp(16), 0)
             background = GradientDrawable().apply {
                 cornerRadius = dp(16).toFloat()
@@ -1376,6 +1389,8 @@ class MainActivity : Activity() {
         val searchButton = TextView(this).apply {
             text = "Search"
             contentDescription = "Start music search"
+            isClickable = true
+            isFocusable = true
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
@@ -4121,6 +4136,8 @@ class MainActivity : Activity() {
                 setPadding(dp(2), dp(5), dp(2), dp(4))
                 isClickable = true
                 isFocusable = true
+                contentDescription = "Open $label"
+                isSelected = selected
                 setOnClickListener { render(tab) }
             }
             val icon = TextView(this).apply {
