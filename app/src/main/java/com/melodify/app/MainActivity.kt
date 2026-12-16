@@ -510,6 +510,8 @@ class MainActivity : Activity() {
             }, margin(0, 0, 0, 12))
             val heroPause = TextView(this).apply {
                 text = if (exoPlayer?.isPlaying == true) "Ⅱ  Pause" else "▶  Play"
+                contentDescription = if (exoPlayer?.isPlaying == true) "Pause current track" else "Resume current track"
+                isFocusable = true
                 textSize = 16f
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
@@ -529,6 +531,8 @@ class MainActivity : Activity() {
             }, margin(0, 0, 0, 14))
             val exploreButton = TextView(this).apply {
                 text = "⌕  Explore music"
+                contentDescription = "Explore trending music"
+                isFocusable = true
                 textSize = 14f
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
@@ -2577,6 +2581,8 @@ class MainActivity : Activity() {
             selected = index
             tabViews.forEachIndexed { i, tab ->
                 val active = i == index
+                tab.isSelected = active
+                tab.contentDescription = "${labels[i]}, ${counts[i]} items${if (active) ", selected" else ""}"
                 tab.setTextColor(if (active) Color.BLACK else primary)
                 tab.background = GradientDrawable().apply {
                     cornerRadius = dp(20).toFloat()
@@ -2631,6 +2637,9 @@ class MainActivity : Activity() {
         labels.forEachIndexed { index, label ->
             val tab = TextView(this).apply {
                 text = "$label  ${counts[index]}"
+                contentDescription = "$label, ${counts[index]} items"
+                isFocusable = true
+                isSelected = index == selected
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setPadding(dp(15), dp(10), dp(15), dp(10))
@@ -4035,7 +4044,11 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 4112 && grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (requestCode == 4110 && grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            loadOfflineMusic()
+        } else if (requestCode == 4110) {
+            Toast.makeText(this, "Music access is needed to scan songs on this phone.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 4112 && grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
             Toast.makeText(this, "Live playback visualizer enabled", Toast.LENGTH_SHORT).show()
         }
