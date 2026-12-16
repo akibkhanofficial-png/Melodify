@@ -1347,6 +1347,7 @@ class MainActivity : Activity() {
 
         val query = EditText(this).apply {
             hint = "Search songs, artists or albums..."
+            contentDescription = "Search songs, artists or albums"
             setHintTextColor(Color.rgb(130, 130, 138))
             setTextColor(primary)
             textSize = 15f
@@ -1374,6 +1375,7 @@ class MainActivity : Activity() {
         }
         val searchButton = TextView(this).apply {
             text = "Search"
+            contentDescription = "Start music search"
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.BLACK)
@@ -1396,6 +1398,7 @@ class MainActivity : Activity() {
         listOf("Chill", "Romantic", "Party", "Focus", "Workout", "Sad", "Sleep").forEach { mood ->
             val chip = TextView(this).apply {
                 text = mood
+                contentDescription = "Search $mood music"
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(primary)
@@ -1423,6 +1426,7 @@ class MainActivity : Activity() {
         listOf("Bollywood", "Haryanvi", "Punjabi", "Bhojpuri", "English").forEach { language ->
             val chip = TextView(this).apply {
                 text = language
+                contentDescription = "Browse $language music"
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(primary)
@@ -2521,7 +2525,9 @@ class MainActivity : Activity() {
         val libraryHeading = text("Library", 28f, primary, true)
         content.addView(libraryHeading, margin(0, 0, 0, 5))
         animateTrackChange(libraryHeading)
-        content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false), margin(0, 0, 0, 18))
+        content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false).apply {
+            contentDescription = "Your library: playlists, favourites and listening history"
+        }, margin(0, 0, 0, 18))
 
         val tabScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
