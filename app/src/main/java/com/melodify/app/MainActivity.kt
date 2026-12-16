@@ -497,7 +497,9 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(18), dp(18), dp(20))
         }
         if (playing) {
-            heroText.addView(text("NOW PLAYING", 13f, Color.LTGRAY, true), margin(0, 0, 0, 6))
+            val homeNowLabel = text("NOW PLAYING", 13f, Color.LTGRAY, true)
+            heroText.addView(homeNowLabel, margin(0, 0, 0, 6))
+            animateTrackChange(homeNowLabel)
             heroText.addView(text(currentTrackTitle, 25f, Color.WHITE, true).apply {
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -996,7 +998,8 @@ class MainActivity : Activity() {
             thumb = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             progressTintList = android.content.res.ColorStateList.valueOf(accent)
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(66, 66, 72))
-            contentDescription = "Playback progress"
+            splitTrack = false
+            contentDescription = "Playback progress. Drag to seek within the current song."
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {}
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
@@ -1336,7 +1339,9 @@ class MainActivity : Activity() {
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         content.addView(text("SEARCH", 11f, secondary, true), margin(0, 8, 0, 5))
-        content.addView(text("Find your music", 27f, primary, true), margin(0, 0, 0, 14))
+        val searchHeading = text("Find your music", 27f, primary, true)
+        content.addView(searchHeading, margin(0, 0, 0, 14))
+        animateTrackChange(searchHeading)
 
         val query = EditText(this).apply {
             hint = "Songs, artists, albums..."
@@ -2511,7 +2516,9 @@ class MainActivity : Activity() {
         var selected = 0
 
         content.addView(text("YOUR MUSIC", 11f, secondary, true), margin(0, 8, 0, 5))
-        content.addView(text("Library", 28f, primary, true), margin(0, 0, 0, 5))
+        val libraryHeading = text("Library", 28f, primary, true)
+        content.addView(libraryHeading, margin(0, 0, 0, 5))
+        animateTrackChange(libraryHeading)
         content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false), margin(0, 0, 0, 18))
 
         val tabScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -2708,6 +2715,7 @@ class MainActivity : Activity() {
         settingsIntro.addView(text(if (settingsSection.isBlank()) "Your sound, your rules." else "Fine-tune your experience.", 21f, Color.WHITE, true), margin(0, 7, 0, 4))
         settingsIntro.addView(text("Music, playback and app preferences in one place.", 12f, Color.rgb(165, 165, 174), false))
         content.addView(settingsIntro, margin(0, 0, 0, 16))
+        animateTrackChange(settingsIntro)
         if (settingsSection.isBlank()) {
             content.addView(text("SETTINGS", 14f, accent, true))
             content.addView(text("Make it yours.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
