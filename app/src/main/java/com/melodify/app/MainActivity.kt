@@ -435,6 +435,7 @@ class MainActivity : Activity() {
             setPadding(dp(2), dp(2), dp(2), dp(8))
         }
         val brandMark = TextView(this).apply {
+            contentDescription = "Melodify home"
             text = "▷"
             contentDescription = "Melodify home"
             textSize = 38f
@@ -459,6 +460,7 @@ class MainActivity : Activity() {
         topBar.addView(brandText, LinearLayout.LayoutParams(-2, dp(50)))
         topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val profile = TextView(this).apply {
+            contentDescription = "Open settings and profile options"
             text = "♙"
             contentDescription = "Open settings and profile options"
             textSize = 27f
@@ -1343,7 +1345,9 @@ class MainActivity : Activity() {
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         content.addView(text("SEARCH", 11f, secondary, true), margin(0, 8, 0, 5))
-        val searchHeading = text("Find your music", 27f, primary, true)
+        val searchHeading = text("Find your music", 27f, primary, true).apply {
+            contentDescription = "Search music catalogue"
+        }
         content.addView(searchHeading, margin(0, 0, 0, 14))
         animateTrackChange(searchHeading)
 
@@ -2537,7 +2541,9 @@ class MainActivity : Activity() {
         var selected = 0
 
         content.addView(text("YOUR MUSIC", 11f, secondary, true), margin(0, 8, 0, 5))
-        val libraryHeading = text("Library", 28f, primary, true)
+        val libraryHeading = text("Library", 28f, primary, true).apply {
+            contentDescription = "Your music library"
+        }
         content.addView(libraryHeading, margin(0, 0, 0, 5))
         animateTrackChange(libraryHeading)
         content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false).apply {
@@ -4149,6 +4155,7 @@ class MainActivity : Activity() {
                 contentDescription = label
             }
             val caption = TextView(this).apply {
+                contentDescription = "$label tab"
                 text = label
                 textSize = 10f
                 gravity = Gravity.CENTER
