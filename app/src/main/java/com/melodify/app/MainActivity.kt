@@ -934,23 +934,28 @@ class MainActivity : Activity() {
         shell.addView(cover, LinearLayout.LayoutParams(dp(60), dp(60)).apply {
             rightMargin = dp(13)
         })
+        animateTrackChange(cover)
 
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setOnClickListener { openFullPlayer() }
         }
-        details.addView(text(currentTrackTitle.substringBefore(" — "), 15f, Color.WHITE, true).apply {
+        val miniTitle = text(currentTrackTitle.substringBefore(" — "), 15f, Color.WHITE, true).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-        })
+        }
+        details.addView(miniTitle)
+        animateTrackChange(miniTitle)
         val artist = currentTrackForLibrary().artist.ifBlank {
             currentTrackTitle.substringAfter(" — ", "Online audio")
         }
-        details.addView(text(artist, 11f, Color.rgb(166, 166, 176), false).apply {
+        val miniArtist = text(artist, 11f, Color.rgb(166, 166, 176), false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-        }, margin(0, 3, 0, 0))
+        }
+        details.addView(miniArtist, margin(0, 3, 0, 0))
+        animateTrackChange(miniArtist)
         shell.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
 
         fun miniIcon(glyph: String, action: () -> Unit, primary: Boolean = false): TextView =
