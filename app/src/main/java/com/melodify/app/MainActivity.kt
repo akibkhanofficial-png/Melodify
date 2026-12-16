@@ -576,7 +576,9 @@ class MainActivity : Activity() {
         listOf(
             Triple("Bollywood", "Bollywood latest songs", 0xFF633C2E.toInt()),
             Triple("Punjabi", "Punjabi hits", 0xFF3D4C57.toInt()),
-            Triple("Haryanvi", "Haryanvi songs", 0xFF5B4B2E.toInt())
+            Triple("Haryanvi", "Haryanvi songs", 0xFF5B4B2E.toInt()),
+            Triple("Bhojpuri", "Bhojpuri hits", 0xFF65402F.toInt()),
+            Triple("English", "Top English tracks", 0xFF344A56.toInt())
         ).forEach { item ->
             val tile = TextView(this).apply {
                 text = item.first
@@ -1344,7 +1346,7 @@ class MainActivity : Activity() {
         animateTrackChange(searchHeading)
 
         val query = EditText(this).apply {
-            hint = "Songs, artists, albums..."
+            hint = "Search songs, artists or albums..."
             setHintTextColor(Color.rgb(130, 130, 138))
             setTextColor(primary)
             textSize = 15f
@@ -1391,7 +1393,7 @@ class MainActivity : Activity() {
 
         content.addView(text("BROWSE BY MOOD", 10f, secondary, true), margin(0, 23, 0, 10))
         val moods = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Chill", "Romantic", "Party", "Focus", "Workout").forEach { mood ->
+        listOf("Chill", "Romantic", "Party", "Focus", "Workout", "Sad", "Sleep").forEach { mood ->
             val chip = TextView(this).apply {
                 text = mood
                 textSize = 12f
@@ -1443,7 +1445,7 @@ class MainActivity : Activity() {
         })
 
         content.addView(text("TRENDING SEARCHES", 10f, secondary, true), margin(0, 23, 0, 9))
-        listOf("Trending Hindi songs", "Punjabi hits", "Haryanvi songs", "Top English tracks").forEachIndexed { index, term ->
+        listOf("Trending Hindi songs", "Punjabi hits", "Haryanvi songs", "Bhojpuri hits", "Top English tracks").forEachIndexed { index, term ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -2616,6 +2618,7 @@ class MainActivity : Activity() {
         showSection(0)
 
         content.addView(text("LIBRARY TOOLS", 10f, secondary, true), margin(0, 22, 0, 9))
+        content.addView(text("Keep a backup of your playlists and saved music before changing phones.", 12f, secondary, false), margin(0, 0, 0, 9))
         content.addView(actionButton("Backup library to a file").apply { setOnClickListener { createBackupFile() } }, margin(0, 0, 0, 8))
         content.addView(actionButton("Restore library from a backup").apply { setOnClickListener { chooseBackupFile() } }, margin(0, 0, 0, 8))
     }
