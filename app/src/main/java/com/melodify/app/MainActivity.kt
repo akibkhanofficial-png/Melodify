@@ -1801,7 +1801,16 @@ class MainActivity : Activity() {
                 decoded
             }.getOrNull()
             if (bitmap != null) runOnUiThread {
-                if (target.tag == url) target.setImageBitmap(bitmap)
+                if (target.tag == url) {
+                    val previous = target.drawable
+                        ?: android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+                    val next = android.graphics.drawable.BitmapDrawable(resources, bitmap)
+                    val crossfade = android.graphics.drawable.TransitionDrawable(
+                        arrayOf(previous, next)
+                    ).apply { isCrossFadeEnabled = true }
+                    target.setImageDrawable(crossfade)
+                    crossfade.startTransition(280)
+                }
                 if (dynamicThemeEnabled) applyDynamicAccent(bitmap)
             }
         }.start()
