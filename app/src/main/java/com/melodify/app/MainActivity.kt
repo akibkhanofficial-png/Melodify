@@ -1427,6 +1427,8 @@ class MainActivity : Activity() {
         val initialHomeQuery = pendingHomeSearchQuery
         pendingHomeSearchQuery = ""
         if (initialHomeQuery.isNotBlank()) query.setText(initialHomeQuery)
+        query.setSelectAllOnFocus(false)
+        query.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
         content.addView(query, LinearLayout.LayoutParams(-1, dp(54)))
 
         val runSearch = {
@@ -1489,6 +1491,7 @@ class MainActivity : Activity() {
                 }
             }
             chip.minHeight = dp(48)
+            chip.stateDescription = "Tap to search $mood music"
             moods.addView(chip, LinearLayout.LayoutParams(-2, dp(48)).apply { rightMargin = dp(8) })
         }
         content.addView(android.widget.HorizontalScrollView(this).apply {
@@ -1521,6 +1524,7 @@ class MainActivity : Activity() {
                 }
             }
             chip.minHeight = dp(48)
+            chip.stateDescription = "Tap to browse $language songs"
             languages.addView(chip, LinearLayout.LayoutParams(-2, dp(48)).apply { rightMargin = dp(7) })
         }
         content.addView(android.widget.HorizontalScrollView(this).apply {
@@ -1578,9 +1582,32 @@ class MainActivity : Activity() {
             }
             chip.isClickable = true
             chip.minHeight = dp(48)
+            chip.stateDescription = if (selected) "Selected result filter" else "Not selected"
             filterRow.addView(chip, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
         }
         content.addView(filterRow)
+        val clearSearch = TextView(this).apply {
+            text = "Clear search and filters"
+            contentDescription = "Clear search text, result list and selected result filter"
+            isFocusable = true
+            isClickable = true
+            gravity = Gravity.CENTER
+            textSize = 13f
+            setTextColor(secondary)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            minHeight = dp(48)
+            setOnClickListener {
+                query.setText("")
+                results.removeAllViews()
+                searchFilter = "All"
+                pendingHomeSearchQuery = ""
+                render("SEARCH")
+            }
+        }
+        content.addView(clearSearch, margin(0, 5, 0, 0))
+        results.contentDescription = "Music search results"
+        results.isFocusable = true
+        results.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         content.addView(results, margin(0, 17, 0, 0))
         if (initialHomeQuery.isNotBlank()) runSearch()
     }
