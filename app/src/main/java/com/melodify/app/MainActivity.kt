@@ -455,8 +455,13 @@ class MainActivity : Activity() {
             setPadding(dp(3), 0, 0, 0)
             setOnClickListener { render("HOME") }
         }
+        brandText.isClickable = true
+        brandText.isFocusable = true
+        brandText.minimumHeight = dp(48)
+        brandText.contentDescription = "Melodify home, open Home tab"
         brandText.addView(text("MELODIFY", 16f, ivory, true).apply {
             letterSpacing = 0.12f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         })
         brandText.addView(text("MUSIC PLAYER", 9f, gold, true).apply {
             letterSpacing = 0.18f
@@ -1445,6 +1450,8 @@ class MainActivity : Activity() {
             setOnClickListener { runSearch() }
         }
         searchButton.minHeight = dp(52)
+        searchButton.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        searchButton.stateListAnimator = null
         content.addView(searchButton, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(9) })
         query.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
@@ -2647,6 +2654,7 @@ class MainActivity : Activity() {
             tabViews.forEachIndexed { i, tab ->
                 val active = i == index
                 tab.isSelected = active
+                tab.stateDescription = if (active) "Selected" else "Not selected"
                 tab.contentDescription = "${labels[i]}, ${counts[i]} items${if (active) ", selected" else ""}"
                 tab.setTextColor(if (active) Color.BLACK else primary)
                 tab.background = GradientDrawable().apply {
@@ -2721,6 +2729,10 @@ class MainActivity : Activity() {
                 contentDescription = label + ", " + counts[index] + " items"
                 setOnClickListener { showSection(index) }
             }
+            tab.isFocusable = true
+            tab.isClickable = true
+            tab.minWidth = dp(88)
+            tab.minimumHeight = dp(48)
             tabViews.add(tab)
             tabs.addView(tab, LinearLayout.LayoutParams(-2, dp(48)).apply { marginEnd = dp(8) })
         }
@@ -2730,7 +2742,9 @@ class MainActivity : Activity() {
         showSection(0)
 
         content.addView(text("LIBRARY TOOLS", 10f, secondary, true).apply { contentDescription = "Library backup and restore tools" }, margin(0, 22, 0, 9))
-        content.addView(text("Keep a backup of your playlists and saved music before changing phones.", 12f, secondary, false), margin(0, 0, 0, 9))
+        content.addView(text("Keep a backup of your playlists and saved music before changing phones.", 12f, secondary, false).apply {
+            contentDescription = "Backup information: save playlists and saved music before changing phones"
+        }, margin(0, 0, 0, 9))
         content.addView(actionButton("Backup library to a file").apply {
             contentDescription = "Create a backup file of playlists and saved music"
             minHeight = dp(56)
@@ -4250,8 +4264,10 @@ class MainActivity : Activity() {
                 setPadding(dp(2), dp(5), dp(2), dp(4))
                 isClickable = true
                 isFocusable = true
-                contentDescription = "Open $label"
+                contentDescription = "Open $label tab"
                 isSelected = selected
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
                 setOnClickListener { render(tab) }
             }
             val icon = TextView(this).apply {
@@ -4273,6 +4289,7 @@ class MainActivity : Activity() {
             }
             item.addView(icon)
             item.addView(caption, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(1) })
+            item.stateDescription = if (selected) "Selected" else "Not selected"
             if (selected) {
                 val indicator = View(this).apply {
                     background = rounded(Color.WHITE, 4)
