@@ -438,7 +438,10 @@ class MainActivity : Activity() {
         val brandMark = TextView(this).apply {
             contentDescription = "Melodify home"
             text = "▷"
-            contentDescription = "Melodify home"
+            isClickable = true
+            isFocusable = true
+            minimumWidth = dp(48)
+            minimumHeight = dp(48)
             textSize = 38f
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
@@ -461,9 +464,12 @@ class MainActivity : Activity() {
         topBar.addView(brandText, LinearLayout.LayoutParams(-2, dp(50)))
         topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val profile = TextView(this).apply {
-            contentDescription = "Open settings and profile options"
+            contentDescription = "Open settings"
             text = "♙"
-            contentDescription = "Open settings and profile options"
+            isClickable = true
+            isFocusable = true
+            minimumWidth = dp(48)
+            minimumHeight = dp(48)
             textSize = 27f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -760,7 +766,13 @@ class MainActivity : Activity() {
         }
         madeHeader.addView(text("Made for you", 23f, Color.WHITE, true),
             LinearLayout.LayoutParams(0, -2, 1f))
-        madeHeader.addView(text("SEE ALL  →", 10f, accent, true).apply {
+        madeHeader.addView(text("SEE ALL  →", 11f, accent, true).apply {
+            contentDescription = "See all music recommendations"
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            minHeight = dp(48)
+            setPadding(dp(10), 0, dp(10), 0)
             setOnClickListener { render("SEARCH") }
         })
         content.addView(madeHeader, margin(0, 0, 0, 14))
@@ -776,8 +788,10 @@ class MainActivity : Activity() {
             intArrayOf(0xFF248D91.toInt(), 0xFF17334B.toInt()), "◉"),
             LinearLayout.LayoutParams(dp(154), dp(188)))
         val albumScroll = android.widget.HorizontalScrollView(this).apply {
+            contentDescription = "Music recommendations. Swipe horizontally to browse."
             isHorizontalScrollBarEnabled = false
             clipToPadding = false
+            isFocusable = true
             addView(albums)
         }
         content.addView(albumScroll)
@@ -794,6 +808,10 @@ class MainActivity : Activity() {
                 cornerRadius = dp(20).toFloat()
                 setStroke(dp(1), Color.rgb(66, 58, 91))
             }
+            contentDescription = "Open your music library and saved favourites"
+            isClickable = true
+            isFocusable = true
+            minimumHeight = dp(64)
             setPadding(dp(15), dp(15), dp(15), dp(15))
             setOnClickListener { render("LIBRARY") }
         }
@@ -813,6 +831,10 @@ class MainActivity : Activity() {
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
                 cornerRadius = dp(20).toFloat()
             }
+            contentDescription = "$title, $subtitle. Browse music."
+            isClickable = true
+            isFocusable = true
+            minimumHeight = dp(160)
             setPadding(dp(13), dp(13), dp(12), dp(13))
             addView(text(symbol, 34f, Color.WHITE, true), LinearLayout.LayoutParams(-1, 0, 1f))
             addView(text(title, 19f, Color.WHITE, true))
