@@ -2691,7 +2691,11 @@ class MainActivity : Activity() {
                 2 -> { section.addView(text("LISTENING HISTORY  •  ${recent.size}", 10f, secondary, true), margin(0, 5, 0, 10)); addTrackRows(recent, "Recently played") }
                 3 -> {
                     section.addView(text("ON THIS DEVICE  •  ${offline.size}", 10f, secondary, true), margin(0, 5, 0, 10))
-                    section.addView(actionButton("♫  Scan phone for music").apply { setOnClickListener { loadOfflineMusic() } }, margin(0, 0, 0, 10))
+                    section.addView(actionButton("♫  Scan phone for music").apply {
+                        contentDescription = "Scan this phone for offline music"
+                        minHeight = dp(56)
+                        setOnClickListener { loadOfflineMusic() }
+                    }, margin(0, 0, 0, 10))
                     addTrackRows(offline, "Offline")
                 }
             }
@@ -2706,20 +2710,31 @@ class MainActivity : Activity() {
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setPadding(dp(15), dp(10), dp(15), dp(10))
+                minimumHeight = dp(48)
+                isClickable = true
+                contentDescription = label + ", " + counts[index] + " items"
                 setOnClickListener { showSection(index) }
             }
             tabViews.add(tab)
-            tabs.addView(tab, LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(8) })
+            tabs.addView(tab, LinearLayout.LayoutParams(-2, dp(48)).apply { marginEnd = dp(8) })
         }
         tabScroll.addView(tabs)
         content.addView(tabScroll, margin(0, 0, 0, 14))
         content.addView(section)
         showSection(0)
 
-        content.addView(text("LIBRARY TOOLS", 10f, secondary, true), margin(0, 22, 0, 9))
+        content.addView(text("LIBRARY TOOLS", 10f, secondary, true).apply { contentDescription = "Library backup and restore tools" }, margin(0, 22, 0, 9))
         content.addView(text("Keep a backup of your playlists and saved music before changing phones.", 12f, secondary, false), margin(0, 0, 0, 9))
-        content.addView(actionButton("Backup library to a file").apply { setOnClickListener { createBackupFile() } }, margin(0, 0, 0, 8))
-        content.addView(actionButton("Restore library from a backup").apply { setOnClickListener { chooseBackupFile() } }, margin(0, 0, 0, 8))
+        content.addView(actionButton("Backup library to a file").apply {
+            contentDescription = "Create a backup file of playlists and saved music"
+            minHeight = dp(56)
+            setOnClickListener { createBackupFile() }
+        }, margin(0, 0, 0, 8))
+        content.addView(actionButton("Restore library from a backup").apply {
+            contentDescription = "Restore playlists and saved music from a backup file"
+            minHeight = dp(56)
+            setOnClickListener { chooseBackupFile() }
+        }, margin(0, 0, 0, 8))
     }
 
     private fun renderDefaultLibrary() {
@@ -2836,6 +2851,8 @@ class MainActivity : Activity() {
             )
             sections.forEach { item ->
                 content.addView(actionButton(item.second + "   ›").apply {
+                    contentDescription = item.second + ", " + item.third + ". Open settings section"
+                    minHeight = dp(58)
                     setOnClickListener {
                         settingsSection = item.first
                         audioPassPage = false
