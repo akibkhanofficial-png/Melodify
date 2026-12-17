@@ -1390,6 +1390,7 @@ class MainActivity : Activity() {
         val query = EditText(this).apply {
             hint = "Search songs, artists or albums..."
             contentDescription = "Search songs, artists or albums"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             setHintTextColor(Color.rgb(130, 130, 138))
             setTextColor(primary)
             textSize = 15f
@@ -1443,7 +1444,8 @@ class MainActivity : Activity() {
             }
             setOnClickListener { runSearch() }
         }
-        content.addView(searchButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
+        searchButton.minHeight = dp(52)
+        content.addView(searchButton, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(9) })
         query.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
                 runSearch()
@@ -1474,7 +1476,8 @@ class MainActivity : Activity() {
                     searchCatalog("$mood music", results, searchFilter)
                 }
             }
-            moods.addView(chip, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(8) })
+            chip.minHeight = dp(48)
+            moods.addView(chip, LinearLayout.LayoutParams(-2, dp(48)).apply { rightMargin = dp(8) })
         }
         content.addView(android.widget.HorizontalScrollView(this).apply {
             contentDescription = "Browse music by mood"
@@ -1505,7 +1508,8 @@ class MainActivity : Activity() {
                     searchCatalog("$language songs", results, searchFilter)
                 }
             }
-            languages.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { rightMargin = dp(7) })
+            chip.minHeight = dp(48)
+            languages.addView(chip, LinearLayout.LayoutParams(-2, dp(48)).apply { rightMargin = dp(7) })
         }
         content.addView(android.widget.HorizontalScrollView(this).apply {
             contentDescription = "Browse music by language"
@@ -1522,7 +1526,7 @@ class MainActivity : Activity() {
                 contentDescription = "Search for $term"
                 isFocusable = true
                 isClickable = true
-                minimumHeight = dp(52)
+                minimumHeight = dp(56)
                 setPadding(dp(13), dp(13), dp(13), dp(13))
                 background = rounded(surface, 13)
                 setOnClickListener {
@@ -1537,7 +1541,7 @@ class MainActivity : Activity() {
             content.addView(row, margin(0, 0, 0, 7))
         }
 
-        content.addView(text("RESULT TYPE", 10f, secondary, true), margin(0, 18, 0, 8))
+        content.addView(text("RESULT TYPE", 10f, secondary, true).apply { contentDescription = "Choose search result type" }, margin(0, 18, 0, 8))
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("All", "Songs", "Artists", "Albums").forEach { filter ->
             val selected = searchFilter == filter
@@ -1560,7 +1564,9 @@ class MainActivity : Activity() {
                     render("SEARCH")
                 }
             }
-            filterRow.addView(chip, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(6) })
+            chip.isClickable = true
+            chip.minHeight = dp(48)
+            filterRow.addView(chip, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
         }
         content.addView(filterRow)
         content.addView(results, margin(0, 17, 0, 0))
