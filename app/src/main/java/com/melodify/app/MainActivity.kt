@@ -1448,6 +1448,8 @@ class MainActivity : Activity() {
             val chip = TextView(this).apply {
                 text = mood
                 contentDescription = "Search $mood music"
+                isFocusable = true
+                isClickable = true
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(primary)
@@ -1466,6 +1468,8 @@ class MainActivity : Activity() {
             moods.addView(chip, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(8) })
         }
         content.addView(android.widget.HorizontalScrollView(this).apply {
+            contentDescription = "Browse music by mood"
+            isFocusable = true
             isHorizontalScrollBarEnabled = false
             addView(moods)
         })
@@ -1476,6 +1480,8 @@ class MainActivity : Activity() {
             val chip = TextView(this).apply {
                 text = language
                 contentDescription = "Browse $language music"
+                isFocusable = true
+                isClickable = true
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(primary)
@@ -1493,6 +1499,8 @@ class MainActivity : Activity() {
             languages.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { rightMargin = dp(7) })
         }
         content.addView(android.widget.HorizontalScrollView(this).apply {
+            contentDescription = "Browse music by language"
+            isFocusable = true
             isHorizontalScrollBarEnabled = false
             addView(languages)
         })
@@ -1502,6 +1510,10 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                contentDescription = "Search for $term"
+                isFocusable = true
+                isClickable = true
+                minimumHeight = dp(52)
                 setPadding(dp(13), dp(13), dp(13), dp(13))
                 background = rounded(surface, 13)
                 setOnClickListener {
@@ -2639,6 +2651,10 @@ class MainActivity : Activity() {
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
+                            contentDescription = "Playlist $name, ${tracks.size} songs. Open playlist"
+                            isFocusable = true
+                            isClickable = true
+                            minimumHeight = dp(72)
                             setPadding(dp(12), dp(11), dp(14), dp(11))
                             background = rounded(surface, 15)
                             setOnClickListener {
@@ -2788,6 +2804,8 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(24, 24, 27), 20)
             setPadding(dp(16), dp(15), dp(16), dp(15))
         }
+        settingsIntro.contentDescription = "Melodify settings control centre"
+        settingsIntro.isFocusable = true
         settingsIntro.addView(text("MELODIFY  •  CONTROL CENTRE", 10f, Color.rgb(157, 157, 165), true).apply { letterSpacing = 0.16f })
         settingsIntro.addView(text(if (settingsSection.isBlank()) "Your sound, your rules." else "Fine-tune your experience.", 21f, Color.WHITE, true), margin(0, 7, 0, 4))
         settingsIntro.addView(text("Music, playback and app preferences in one place.", 12f, Color.rgb(165, 165, 174), false))
