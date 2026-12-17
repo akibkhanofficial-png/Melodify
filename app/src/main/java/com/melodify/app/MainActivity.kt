@@ -287,7 +287,7 @@ class MainActivity : Activity() {
         eqPreamp = prefs.getInt("eq_preamp", 0).coerceIn(-12, 0)
         autoPreampEnabled = prefs.getBoolean("eq_auto_preamp", true)
         loudnessEnabled = prefs.getBoolean("fx_loudness", false)
-        loudnessBoostDb = prefs.getInt("fx_loudness_boost", 2).coerceIn(0, 12)
+        loudnessBoostDb = prefs.getInt("fx_loudness_boost", 2).coerceIn(0, 6)
         eightDAudioEnabled = prefs.getBoolean("fx_8d", false)
         spatialAudioEnabled = prefs.getBoolean("fx_spatial_audio", false)
         spatialDepth = prefs.getInt("fx_spatial_depth", 85).coerceIn(0, 100)
@@ -2273,13 +2273,13 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 0, 0, 14))
-        content.addView(infoPanel("Loudness", "Android LoudnessEnhancer is used when supported by the device."))
+        content.addView(infoPanel("Loudness", "Android LoudnessEnhancer is used when supported by the device. The boost is capped at +6 dB to reduce the risk of clipping and harsh distortion; actual headroom still depends on the track and device."))
         content.addView(actionButton(if (loudnessEnabled) "Loudness  ON" else "Loudness  OFF").apply { setOnClickListener { loudnessEnabled = !loudnessEnabled; saveAudioEffectSettings(); render("SETTINGS") } }, margin(0, 8, 0, 4))
         content.addView(text("Boost: " + loudnessBoostDb + " dB", 14f, Color.WHITE, true), margin(0, 8, 0, 2))
-        content.addView(SeekBar(this).apply { max = 12; progress = loudnessBoostDb; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) loudnessBoostDb = v }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
+        content.addView(SeekBar(this).apply { max = 6; progress = loudnessBoostDb; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) loudnessBoostDb = v }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
         content.addView(text("Presets", 14f, Color.WHITE, true), margin(0, 8, 0, 4))
         val loudPresets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Gentle", "Punchy", "Night", "Max").forEachIndexed { i, label -> loudPresets.addView(actionButton(label).apply { setOnClickListener { loudnessBoostDb = listOf(2, 5, 3, 9)[i]; saveAudioEffectSettings(); render("SETTINGS") } }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) }) }
+        listOf("Gentle", "Punchy", "Night", "Max").forEachIndexed { i, label -> loudPresets.addView(actionButton(label).apply { setOnClickListener { loudnessBoostDb = listOf(1, 4, 2, 6)[i]; saveAudioEffectSettings(); render("SETTINGS") } }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) }) }
         content.addView(loudPresets, margin(0, 0, 0, 14))
         content.addView(infoPanel("8D Audio", "Adds a gentle left-right stereo rotation in the decoded PCM pipeline, plus Android virtualizer depth when supported. Rotation works with stereo tracks; mono tracks are unchanged."), margin(0, 0, 0, 8))
         content.addView(actionButton(if (eightDAudioEnabled) "8D Audio  ON" else "8D Audio  OFF").apply { setOnClickListener { eightDAudioEnabled = !eightDAudioEnabled; saveAudioEffectSettings(); render("SETTINGS") } })
@@ -3054,7 +3054,7 @@ class MainActivity : Activity() {
         }, margin(0, 0, 0, 14))
         content.addView(text("AUDIO QUALITY", 12f, accent, true))
         content.addView(text("Streaming & download preference", 26f, Color.WHITE, true), margin(0, 6, 0, 12))
-        content.addView(infoPanel("Choose a target quality", "These are source-quality preferences, not an audio upscaler. A provider may offer a different bitrate or ignore the target; Melodify will use the best stream that provider actually returns."), margin(0, 0, 0, 12))
+        content.addView(infoPanel("Choose a target quality", "These are source-quality preferences, not an audio upscaler. A provider may offer a different bitrate or ignore the target; Melodify uses the best matching stream it actually provides. The Lossless option means highest available rendition and does not guarantee lossless audio."), margin(0, 0, 0, 12))
         val options = listOf("Auto · Best available", "Low · 128 kbps", "Medium · 256 kbps", "High · 320 kbps", "Lossless · If available")
         options.forEach { option ->
             content.addView(actionButton((if (audioQualityPreference == option) "✓  " else "") + option).apply {
