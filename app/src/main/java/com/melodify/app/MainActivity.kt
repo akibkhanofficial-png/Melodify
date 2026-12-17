@@ -2676,7 +2676,11 @@ class MainActivity : Activity() {
             contentDescription = "Your library: playlists, favourites and listening history"
         }, margin(0, 0, 0, 18))
 
-        val tabScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val tabScroll = android.widget.HorizontalScrollView(this).apply {
+            contentDescription = "Library sections: playlists, favourites, recently played and offline"
+            isFocusable = true
+            isHorizontalScrollBarEnabled = false
+        }
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val labels = listOf("Playlists", "Favourites", "Recently played", "Offline")
@@ -2684,6 +2688,31 @@ class MainActivity : Activity() {
         val tabViews = mutableListOf<TextView>()
 
         fun addTrackRows(tracks: List<Track>, subtitle: String) {
+            if (tracks.isNotEmpty()) {
+                val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                actions.addView(actionButton("▶  Play all").apply {
+                    contentDescription = "Play all ${tracks.size} songs in $subtitle"
+                    minHeight = dp(48)
+                    setOnClickListener {
+                        queueTracks.clear()
+                        queueTracks.addAll(tracks)
+                        shuffleEnabled = false
+                        playQueuedTrack(tracks.first())
+                    }
+                }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(7) })
+                actions.addView(actionButton("⤨  Shuffle").apply {
+                    contentDescription = "Shuffle all ${tracks.size} songs in $subtitle"
+                    minHeight = dp(48)
+                    setOnClickListener {
+                        val shuffled = tracks.shuffled()
+                        queueTracks.clear()
+                        queueTracks.addAll(shuffled)
+                        shuffleEnabled = false
+                        playQueuedTrack(shuffled.first())
+                    }
+                }, LinearLayout.LayoutParams(0, dp(48), 1f))
+                section.addView(actions, margin(0, 0, 0, 10))
+            }
             if (tracks.isEmpty()) {
                 section.addView(infoPanel("Nothing here yet", when (subtitle) {
                     "Favourites" -> "Tap Add to favourites while a song is playing."
@@ -2724,7 +2753,9 @@ class MainActivity : Activity() {
                         val row = LinearLayout(this).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
-                            contentDescription = "Playlist $name, ${tracks.size} songs. Open playlist"
+                            contentDescription = "Playlist $name, ${tracks.size} songs. Tap to play from this playlist"
+                            stateDescription = if (tracks.isEmpty()) "Empty playlist" else "Contains ${tracks.size} songs"
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                             isFocusable = true
                             isClickable = true
                             minimumHeight = dp(72)
@@ -2788,6 +2819,9 @@ class MainActivity : Activity() {
         }
         tabScroll.addView(tabs)
         content.addView(tabScroll, margin(0, 0, 0, 14))
+        section.contentDescription = "Selected library collection contents"
+        section.isFocusable = true
+        section.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         content.addView(section)
         showSection(0)
 
