@@ -3950,7 +3950,8 @@ class MainActivity : Activity() {
                 row.contentDescription = "${if (index == currentIndex) "Now playing" else "Queued track"}: ${track.title} by ${track.artist}"
                 row.isFocusable = true
                 row.isClickable = true
-                row.minimumHeight = dp(60)
+                row.minimumHeight = dp(68)
+                row.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(actionButton("↑").apply {
                     contentDescription = "Move ${track.title} up in queue"
@@ -3963,7 +3964,7 @@ class MainActivity : Activity() {
                             refreshQueue()
                         }
                     }
-                }, LinearLayout.LayoutParams(dp(42), dp(40)))
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 row.addView(actionButton("↓").apply {
                     contentDescription = "Move ${track.title} down in queue"
                     isEnabled = index > currentIndex && index < activeQueueTracks.lastIndex
@@ -3975,7 +3976,7 @@ class MainActivity : Activity() {
                             refreshQueue()
                         }
                     }
-                }, LinearLayout.LayoutParams(dp(42), dp(40)).apply { leftMargin = dp(4) })
+                }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(4) })
                 row.addView(actionButton("×").apply {
                     contentDescription = "Remove ${track.title} from queue"
                     isEnabled = index > currentIndex
@@ -4000,8 +4001,22 @@ class MainActivity : Activity() {
             if (activeQueueTracks.isEmpty()) list.addView(infoPanel("Queue empty", "Search and play songs to add them to Up Next."))
         }
         refreshQueue()
+        val clearUpcoming = actionButton("Clear upcoming songs").apply {
+            contentDescription = "Remove every song after the currently playing track from the queue"
+            minHeight = dp(52)
+            setOnClickListener {
+                val keepThrough = player.currentMediaItemIndex.coerceIn(-1, activeQueueTracks.lastIndex)
+                for (index in activeQueueTracks.lastIndex downTo (keepThrough + 1)) {
+                    if (index < player.mediaItemCount) player.removeMediaItem(index)
+                    activeQueueTracks.removeAt(index)
+                }
+                refreshQueue()
+                Toast.makeText(this@MainActivity, "Upcoming songs cleared", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialogContent.addView(clearUpcoming, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
         dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("UP NEXT")
+            .setTitle("UP NEXT · \${activeQueueTracks.size} TRACKS")
             .setView(dialogContent)
             .setPositiveButton("Done", null)
             .create()
