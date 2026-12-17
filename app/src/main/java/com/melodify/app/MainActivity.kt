@@ -2906,6 +2906,9 @@ class MainActivity : Activity() {
         }
 
         content.addView(actionButton("‹  All Settings").apply {
+            contentDescription = "Return to all settings sections"
+            isFocusable = true
+            minimumHeight = dp(56)
             setOnClickListener {
                 settingsSection = ""
                 audioPassPage = false
@@ -2927,8 +2930,12 @@ class MainActivity : Activity() {
             "DEVICE_INTEGRATION" -> "Device Integration"
             else -> "Settings"
         }
-        content.addView(text(title.uppercase(), 13f, accent, true))
-        content.addView(text(title, 27f, Color.WHITE, true), margin(0, 7, 0, 18))
+        content.addView(text(title.uppercase(), 13f, accent, true).apply {
+            contentDescription = "$title settings section"
+        })
+        content.addView(text(title, 27f, Color.WHITE, true).apply {
+            contentDescription = "$title settings"
+        }, margin(0, 7, 0, 18))
 
         when (settingsSection) {
             "AUDIO_LAB" -> renderAudioLabSettings()
@@ -2946,6 +2953,9 @@ class MainActivity : Activity() {
     private fun renderDeviceIntegrationSettings() {
         content.addView(infoPanel("Headphones and Bluetooth", "Choose how playback responds when your audio device disconnects. Android controls the actual Bluetooth routing and connected-device permissions."))
         content.addView(actionButton(if (pauseOnHeadphoneDisconnect) "✓  Pause when headphones disconnect: ON" else "Pause when headphones disconnect: OFF").apply {
+            contentDescription = "Pause playback when headphones disconnect, currently ${if (pauseOnHeadphoneDisconnect) "on" else "off"}"
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener {
                 pauseOnHeadphoneDisconnect = !pauseOnHeadphoneDisconnect
                 getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("device_pause_on_unplug", pauseOnHeadphoneDisconnect).apply()
@@ -2961,14 +2971,23 @@ class MainActivity : Activity() {
     private fun renderIntegrationsSettings() {
         content.addView(infoPanel("Connected music services", "Choose which catalogues Melodify can search. These switches are saved on this phone."))
         content.addView(actionButton(if (jioSaavnEnabled) "✓  JioSaavn catalogue: ON" else "JioSaavn catalogue: OFF").apply {
+            contentDescription = "JioSaavn music catalogue, currently ${if (jioSaavnEnabled) "enabled" else "disabled"}"
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener { jioSaavnEnabled = !jioSaavnEnabled; getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("integration_jiosaavn", jioSaavnEnabled).apply(); render("SETTINGS") }
         }, margin(0, 12, 0, 0))
         content.addView(text("Indian and regional music search.", 12f, muted, false), margin(4, 4, 0, 8))
         content.addView(actionButton(if (audiusEnabled) "✓  Audius catalogue: ON" else "Audius catalogue: OFF").apply {
+            contentDescription = "Audius music catalogue, currently ${if (audiusEnabled) "enabled" else "disabled"}"
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener { audiusEnabled = !audiusEnabled; getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("integration_audius", audiusEnabled).apply(); render("SETTINGS") }
         }, margin(0, 4, 0, 0))
         content.addView(text("Independent and international music catalogue.", 12f, muted, false), margin(4, 4, 0, 8))
         content.addView(actionButton(if (lyricsServiceEnabled) "✓  LRCLIB lyrics: ON" else "LRCLIB lyrics: OFF").apply {
+            contentDescription = "LRCLIB lyrics service, currently ${if (lyricsServiceEnabled) "enabled" else "disabled"}"
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener { lyricsServiceEnabled = !lyricsServiceEnabled; getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("integration_lrclib", lyricsServiceEnabled).apply(); render("SETTINGS") }
         }, margin(0, 4, 0, 0))
         content.addView(text("Fetch synced or plain lyrics when available.", 12f, muted, false), margin(4, 4, 0, 8))
@@ -2983,6 +3002,9 @@ class MainActivity : Activity() {
         content.addView(infoPanel("App cache", formatStorageSize(cacheBytes)), margin(0, 12, 0, 0))
         content.addView(infoPanel("Saved app data", formatStorageSize(appFilesBytes)), margin(0, 8, 0, 0))
         content.addView(actionButton("Clear temporary cache").apply {
+            contentDescription = "Clear temporary cached files. Library and settings are kept."
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener {
                 android.app.AlertDialog.Builder(this@MainActivity)
                     .setTitle("Clear temporary cache?")
@@ -3000,9 +3022,15 @@ class MainActivity : Activity() {
             }
         }, margin(0, 12, 0, 0))
         content.addView(actionButton("Create library backup").apply {
+            contentDescription = "Create a backup of favourites, playlists and settings"
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener { createBackupFile() }
         }, margin(0, 10, 0, 0))
         content.addView(actionButton("Restore library backup").apply {
+            contentDescription = "Restore favourites, playlists and settings from a backup file"
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener { chooseBackupFile() }
         }, margin(0, 8, 0, 0))
         content.addView(infoPanel("Offline music", "Play music stored on your phone from Library. Melodify does not currently manage downloaded offline copies of streamed songs."), margin(0, 14, 0, 0))
