@@ -1173,6 +1173,8 @@ class MainActivity : Activity() {
                 else -> true
             }
         }
+        artwork.contentDescription = "Album artwork. Swipe left or right to change track, swipe down to close player."
+        artwork.isFocusable = true
         artwork.isClickable = true
         artwork.setOnClickListener { /* Artwork tap intentionally leaves playback unchanged. */ }
         artwork.addView(text("MELODIFY  •  NOW PLAYING", 10f, Color.rgb(157, 157, 165), true).apply {
@@ -1222,6 +1224,8 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            visualizerPermission.contentDescription = "Enable or confirm live audio visualizer permission"
+            visualizerPermission.minimumHeight = dp(48)
             content.addView(visualizerPermission, margin(0, 2, 0, 12))
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 startAudioVisualizer(exoPlayer?.audioSessionId ?: 0)
@@ -1231,6 +1235,7 @@ class MainActivity : Activity() {
 
 
         val seek = SeekBar(this).apply {
+            contentDescription = "Song playback position"
             max = (exoPlayer?.duration?.takeIf { it > 0L } ?: 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             progress = (exoPlayer?.currentPosition ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             progressTintList = android.content.res.ColorStateList.valueOf(accent)
@@ -1245,7 +1250,11 @@ class MainActivity : Activity() {
         }
         nowPlayingProgressSeekBar = seek
         content.addView(seek, margin(0, 8, 0, 0))
-        nowPlayingProgressLabel = text("00:00 / --:--", 11f, muted, false).apply { gravity = Gravity.CENTER }
+        nowPlayingProgressLabel = text("00:00 / --:--", 11f, muted, false).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Elapsed time and total track duration"
+            isFocusable = true
+        }
         content.addView(nowPlayingProgressLabel, margin(0, 0, 0, 14))
 
         val controls = LinearLayout(this).apply {
@@ -3883,8 +3892,13 @@ class MainActivity : Activity() {
                 details.addView(text(if (index == currentIndex) "▶  ${track.title}" else track.title, 13f,
                     if (index == currentIndex) accent else Color.WHITE, true))
                 details.addView(text(track.artist, 11f, muted, false), margin(0, 3, 0, 0))
+                row.contentDescription = "${if (index == currentIndex) "Now playing" else "Queued track"}: ${track.title} by ${track.artist}"
+                row.isFocusable = true
+                row.isClickable = true
+                row.minimumHeight = dp(60)
                 row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(actionButton("↑").apply {
+                    contentDescription = "Move ${track.title} up in queue"
                     isEnabled = index > currentIndex && index > 0
                     setOnClickListener {
                         if (index > currentIndex) {
@@ -3896,6 +3910,7 @@ class MainActivity : Activity() {
                     }
                 }, LinearLayout.LayoutParams(dp(42), dp(40)))
                 row.addView(actionButton("↓").apply {
+                    contentDescription = "Move ${track.title} down in queue"
                     isEnabled = index > currentIndex && index < activeQueueTracks.lastIndex
                     setOnClickListener {
                         if (index > currentIndex && index < activeQueueTracks.lastIndex) {
@@ -3907,6 +3922,7 @@ class MainActivity : Activity() {
                     }
                 }, LinearLayout.LayoutParams(dp(42), dp(40)).apply { leftMargin = dp(4) })
                 row.addView(actionButton("×").apply {
+                    contentDescription = "Remove ${track.title} from queue"
                     isEnabled = index > currentIndex
                     setOnClickListener {
                         if (index > currentIndex) {
