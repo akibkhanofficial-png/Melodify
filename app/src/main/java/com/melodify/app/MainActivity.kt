@@ -1672,7 +1672,7 @@ class MainActivity : Activity() {
         results.removeAllViews()
         results.addView(text("Searching enabled music sources...", 14f, muted, false))
         if (!jioSaavnEnabled) {
-            if (audiusEnabled && requestId == catalogSearchRequestId && results.isAttachedToWindow) searchAudiusCatalog(term, results, filter)
+            if (audiusEnabled && requestId == catalogSearchRequestId && results.isAttachedToWindow) searchAudiusCatalog(term, results, filter, requestId)
             else results.addView(infoPanel("No music source enabled", "Open Settings and enable a catalogue."))
             return
         }
@@ -1758,13 +1758,14 @@ class MainActivity : Activity() {
                     results.addView(infoPanel("JioSaavn temporarily unavailable", "Checking the additional music catalogue..."))
                 }
             }
-            if (audiusEnabled) searchAudiusCatalog(term, results, filter)
+            if (audiusEnabled && requestId == catalogSearchRequestId) searchAudiusCatalog(term, results, filter, requestId)
         }.start()
     }
 
-    private fun searchAudiusCatalog(term: String, results: LinearLayout, filter: String = "All") {
-        // Always do network work off the UI thread. This also keeps Audius-only
-        // searches responsive when JioSaavn is switched off.
+    private fun searchAudiusCatalog(term: String, results: LinearLayout, filter: String = "All", requestId: Int = catalogSearchRequestId) {
+        // Keep each provider callback tied to the search that created it. A slow
+        // Audius response must never append tracks to a newer query or detached page.
+        if (requestId != catalogSearchRequestId || !results.isAttachedToWindow) return
         Thread {
             try {
                 val encoded = URLEncoder.encode(term, "UTF-8").replace("+", "%20")
@@ -1803,7 +1804,7 @@ class MainActivity : Activity() {
                     if (filter == "All" || filter == "Songs") parsedTracks.add(track to duration)
                 }
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
+                    if (!isFinishing && !isDestroyed && requestId == catalogSearchRequestId && results.isAttachedToWindow) {
                         if (parsedTracks.isNotEmpty()) {
                             results.addView(text("AUDIUS • ENGLISH & INDEPENDENT ARTISTS", 10f, accent, true),
                                 margin(0, 12, 0, 9))
@@ -1825,7 +1826,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
+                    if (!isFinishing && !isDestroyed && requestId == catalogSearchRequestId && results.isAttachedToWindow) {
                         val detail = e.message?.take(90) ?: "Network or catalogue error"
                         results.addView(text("Audius unavailable • $detail", 11f, muted, false),
                             margin(0, 8, 0, 4))
