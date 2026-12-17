@@ -3980,14 +3980,17 @@ class MainActivity : Activity() {
                 row.addView(actionButton("×").apply {
                     contentDescription = "Remove ${track.title} from queue"
                     isEnabled = index > currentIndex
+                    minimumWidth = dp(48)
+                    minimumHeight = dp(48)
                     setOnClickListener {
                         if (index > currentIndex) {
                             player.removeMediaItem(index)
                             activeQueueTracks.removeAt(index)
                             refreshQueue()
+                            Toast.makeText(this@MainActivity, "Removed ${track.title}", Toast.LENGTH_SHORT).show()
                         }
                     }
-                }, LinearLayout.LayoutParams(dp(42), dp(40)).apply { leftMargin = dp(4) })
+                }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(4) })
                 row.setOnClickListener {
                     if (index < player.mediaItemCount) {
                         player.seekTo(index, 0L)
@@ -4004,6 +4007,7 @@ class MainActivity : Activity() {
         val clearUpcoming = actionButton("Clear upcoming songs").apply {
             contentDescription = "Remove every song after the currently playing track from the queue"
             minHeight = dp(52)
+            isEnabled = activeQueueTracks.size > player.currentMediaItemIndex + 1
             setOnClickListener {
                 val keepThrough = player.currentMediaItemIndex.coerceIn(-1, activeQueueTracks.lastIndex)
                 for (index in activeQueueTracks.lastIndex downTo (keepThrough + 1)) {
@@ -4011,6 +4015,7 @@ class MainActivity : Activity() {
                     activeQueueTracks.removeAt(index)
                 }
                 refreshQueue()
+                isEnabled = activeQueueTracks.size > player.currentMediaItemIndex + 1
                 Toast.makeText(this@MainActivity, "Upcoming songs cleared", Toast.LENGTH_SHORT).show()
             }
         }
