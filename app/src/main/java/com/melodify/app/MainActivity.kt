@@ -4016,7 +4016,7 @@ class MainActivity : Activity() {
         }
         dialogContent.addView(clearUpcoming, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
         dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("UP NEXT · \${activeQueueTracks.size} TRACKS")
+            .setTitle("UP NEXT · ${activeQueueTracks.size} TRACKS")
             .setView(dialogContent)
             .setPositiveButton("Done", null)
             .create()
