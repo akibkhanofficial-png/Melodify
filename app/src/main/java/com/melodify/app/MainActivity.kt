@@ -148,6 +148,7 @@ class MainActivity : Activity() {
     private var keepScreenAwake = false
     private var openNowPlayingOnLaunch = false
     private var searchFilter = "All"
+    private var catalogSearchRequestId = 0
     private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
     private var eqEnabled = true
     private var audioPassPage = false
@@ -1390,6 +1391,9 @@ class MainActivity : Activity() {
             val term = query.text.toString().trim()
             if (term.isBlank()) query.error = "Enter a song or artist"
             else {
+                (getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                    ?.hideSoftInputFromWindow(query.windowToken, 0)
+                query.clearFocus()
                 results.removeAllViews()
                 searchCatalog(term, results, searchFilter)
             }
@@ -1496,6 +1500,9 @@ class MainActivity : Activity() {
             val selected = searchFilter == filter
             val chip = TextView(this).apply {
                 text = filter
+                contentDescription = "Filter results by $filter"
+                isFocusable = true
+                isSelected = selected
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(if (selected) Color.BLACK else primary)
@@ -1572,11 +1579,12 @@ class MainActivity : Activity() {
     }
 
     private fun searchCatalog(term: String, results: LinearLayout, filter: String = "All") {
+        val requestId = ++catalogSearchRequestId
         queueTracks.clear()
         results.removeAllViews()
         results.addView(text("Searching enabled music sources...", 14f, muted, false))
         if (!jioSaavnEnabled) {
-            if (audiusEnabled) searchAudiusCatalog(term, results, filter)
+            if (audiusEnabled && requestId == catalogSearchRequestId && results.isAttachedToWindow) searchAudiusCatalog(term, results, filter)
             else results.addView(infoPanel("No music source enabled", "Open Settings and enable a catalogue."))
             return
         }
@@ -1624,6 +1632,7 @@ class MainActivity : Activity() {
                     parsedTracks.add(Triple(Track(title, artist, streamUrl, "JioSaavn", artworkUrl), album, duration))
                 }
                 runOnUiThread {
+                    if (requestId != catalogSearchRequestId || !results.isAttachedToWindow) return@runOnUiThread
                     results.removeAllViews()
                     results.addView(text("JIOSAAVN • INDIAN & REGIONAL", 10f, accent, true), margin(0, 0, 0, 9))
                     var added = 0
@@ -1656,6 +1665,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
+                    if (requestId != catalogSearchRequestId || !results.isAttachedToWindow) return@runOnUiThread
                     results.removeAllViews()
                     results.addView(infoPanel("JioSaavn temporarily unavailable", "Checking the additional music catalogue..."))
                 }
@@ -1753,6 +1763,9 @@ class MainActivity : Activity() {
             background = roundedGradient()
             artworkUrl?.let { loadArtwork(it, this) }
         }
+        cover.contentDescription = "Album artwork for $title by $artist"
+        row.contentDescription = "$title by $artist, $duration, from $source. Activate to play."
+        row.isFocusable = true
         row.addView(cover, LinearLayout.LayoutParams(dp(54), dp(54)).apply { rightMargin = dp(12) })
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         details.addView(text(title, 15f, Color.WHITE, true))
@@ -1765,6 +1778,9 @@ class MainActivity : Activity() {
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         val play = Button(this).apply {
             text = "▶"
+            contentDescription = "Play $title by $artist"
+            minWidth = dp(48)
+            minHeight = dp(48)
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = rounded(accent, 30)
