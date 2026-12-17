@@ -1813,6 +1813,10 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             background = rounded(panel, 14)
             setPadding(dp(14), dp(12), dp(12), dp(12))
+            minimumHeight = dp(80)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onPlay() }
         }
         val cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -1820,15 +1824,29 @@ class MainActivity : Activity() {
             artworkUrl?.let { loadArtwork(it, this) }
         }
         cover.contentDescription = "Album artwork for $title by $artist"
+        cover.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         row.contentDescription = "$title by $artist, $duration, from $source. Activate to play."
         row.isFocusable = true
+        row.isClickable = true
+        row.minimumHeight = dp(80)
         row.addView(cover, LinearLayout.LayoutParams(dp(54), dp(54)).apply { rightMargin = dp(12) })
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        details.addView(text(title, 15f, Color.WHITE, true))
+        details.addView(text(title, 15f, Color.WHITE, true).apply {
+            contentDescription = "Track title: $title"
+            maxLines = 2
+        })
         details.addView(text("$artist • $duration • $source", 11f, muted, false).apply {
+            contentDescription = "View artist $artist"
+            isClickable = true
+            isFocusable = true
+            minHeight = dp(36)
             setOnClickListener { openDetailPage("ARTIST", artist) }
         }, margin(0, 5, 0, 0))
         if (album.isNotBlank()) details.addView(text("Album: $album", 10f, accent, false).apply {
+            contentDescription = "View album $album by $artist"
+            isClickable = true
+            isFocusable = true
+            minHeight = dp(36)
             setOnClickListener { openDetailPage("ALBUM", album, artist) }
         }, margin(0, 3, 0, 0))
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
@@ -1842,7 +1860,7 @@ class MainActivity : Activity() {
             background = rounded(accent, 30)
             setOnClickListener { onPlay() }
         }
-        row.addView(play, LinearLayout.LayoutParams(dp(48), dp(44)))
+        row.addView(play, LinearLayout.LayoutParams(dp(48), dp(48)))
         return row
     }
 
