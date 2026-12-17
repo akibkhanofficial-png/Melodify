@@ -1283,6 +1283,8 @@ class MainActivity : Activity() {
                 background = if (active) rounded(Color.rgb(66, 52, 32), 18) else rounded(Color.TRANSPARENT, 18)
                 isClickable = true
                 isFocusable = true
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
                 setOnClickListener { onAction() }
             }
         val shuffle = playerControl("⤨", "Shuffle", shuffleEnabled) {
@@ -1299,7 +1301,10 @@ class MainActivity : Activity() {
         controls.addView(shuffle, LinearLayout.LayoutParams(0, dp(52), 1f))
         val play = TextView(this).apply {
             text = if (exoPlayer?.isPlaying == true) "Ⅱ" else "▶"
-            contentDescription = if (exoPlayer?.isPlaying == true) "Pause" else "Play"
+            contentDescription = if (exoPlayer?.isPlaying == true) "Pause current song" else "Play current song"
+            minimumWidth = dp(56)
+            minimumHeight = dp(52)
+            isFocusable = true
             textSize = 25f
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
@@ -2777,7 +2782,12 @@ class MainActivity : Activity() {
 
     private fun renderDefaultLibrary() {
         content.addView(text("YOUR LIBRARY", 14f, accent, true))
-        content.addView(actionButton("♫  Play music stored on this phone").apply { setOnClickListener { loadOfflineMusic() } }, margin(0, 10, 0, 16))
+        content.addView(actionButton("♫  Play music stored on this phone").apply {
+            contentDescription = "Scan and play music stored on this phone"
+            minimumHeight = dp(56)
+            isFocusable = true
+            setOnClickListener { loadOfflineMusic() }
+        }, margin(0, 10, 0, 16))
         content.addView(text("Your music, collected.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
         content.addView(text("Favourites and your recent listening, saved on this phone.", 14f, muted, false), margin(0, 0, 0, 22))
 
@@ -2812,6 +2822,9 @@ class MainActivity : Activity() {
                 top.addView(text("${tracks.size} songs", 11f, muted, false))
                 playlistCard.addView(top)
                 playlistCard.addView(actionButton("▶  Play playlist").apply {
+                    contentDescription = "Play playlist ${name}, ${tracks.size} songs"
+                    minimumHeight = dp(52)
+                    isFocusable = true
                     setOnClickListener {
                         if (tracks.isNotEmpty()) {
                             queueTracks.clear()
@@ -2821,6 +2834,9 @@ class MainActivity : Activity() {
                     }
                 }, margin(0, 8, 0, 0))
                 playlistCard.addView(actionButton("Delete playlist").apply {
+                    contentDescription = "Delete playlist ${name}"
+                    minimumHeight = dp(52)
+                    isFocusable = true
                     setOnClickListener {
                         android.app.AlertDialog.Builder(this@MainActivity)
                             .setTitle("Delete $name?")
@@ -3053,6 +3069,9 @@ class MainActivity : Activity() {
     private fun renderAppBehaviourSettings() {
         content.addView(infoPanel("App experience", "Control how Melodify opens and whether your screen stays awake while you use the app. Background music playback continues through the Android media service."))
         content.addView(actionButton(if (keepScreenAwake) "✓  Keep screen awake: ON" else "Keep screen awake: OFF").apply {
+            contentDescription = "Keep screen awake, currently ${if (keepScreenAwake) "on" else "off"}"
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener {
                 keepScreenAwake = !keepScreenAwake
                 getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("keep_screen_awake", keepScreenAwake).apply()
@@ -3062,6 +3081,9 @@ class MainActivity : Activity() {
             }
         }, margin(0, 12, 0, 0))
         content.addView(actionButton(if (openNowPlayingOnLaunch) "✓  Open player on launch: ON" else "Open player on launch: OFF").apply {
+            contentDescription = "Open Now Playing when app launches, currently ${if (openNowPlayingOnLaunch) "on" else "off"}"
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener {
                 openNowPlayingOnLaunch = !openNowPlayingOnLaunch
                 getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("open_now_playing_on_launch", openNowPlayingOnLaunch).apply()
@@ -3076,6 +3098,9 @@ class MainActivity : Activity() {
             else "Android currently blocks Melodify notifications. Enable them in system settings to see playback controls and track information."
         ))
         content.addView(actionButton("Open notification settings").apply {
+            contentDescription = "Open Android notification settings for Melodify"
+            minimumHeight = dp(56)
+            isFocusable = true
             setOnClickListener {
                 val settingsIntent = if (android.os.Build.VERSION.SDK_INT >= 26) {
                     Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
