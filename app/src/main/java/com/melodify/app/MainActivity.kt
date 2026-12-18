@@ -4310,7 +4310,9 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 4110 && grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (requestCode == 4108 && grantResults.firstOrNull() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Notifications are off. Playback can continue, but lock-screen media controls may be limited. Enable notifications for Melodify in Android Settings.", Toast.LENGTH_LONG).show()
+        } else if (requestCode == 4110 && grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             loadOfflineMusic()
         } else if (requestCode == 4110) {
             Toast.makeText(this, "Music access is needed to scan songs on this phone.", Toast.LENGTH_LONG).show()
