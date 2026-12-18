@@ -2141,11 +2141,8 @@ class MainActivity : Activity() {
                 val player = exoPlayer
                 if (playbackState == Player.STATE_READY) {
                     nowPlayingLabel = "Playing: $currentTrackTitle"
-                    val audioGroups = player?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_AUDIO }.orEmpty()
-                    val selectedAudio = audioGroups.sumOf { group -> (0 until group.length).count { group.isTrackSelected(it) } }
-                    val uri = player?.currentMediaItem?.localConfiguration?.uri?.toString() ?: "no-uri"
-                    val diagnostic = "READY | audioTracks=$selectedAudio | session=${player?.audioSessionId ?: 0} | volume=${player?.volume ?: -1f} | isPlaying=${player?.isPlaying ?: false} | uri=${uri.take(90)}"
-                    Toast.makeText(this@MainActivity, diagnostic, Toast.LENGTH_LONG).show()
+                    // Keep READY transitions silent; playback diagnostics belong in logs,
+                    // not repeated user-facing toasts while browsing or changing tracks.
                 } else if (playbackState == Player.STATE_BUFFERING) {
                     nowPlayingLabel = "Buffering..."
                 } else if (playbackState == Player.STATE_ENDED) {
