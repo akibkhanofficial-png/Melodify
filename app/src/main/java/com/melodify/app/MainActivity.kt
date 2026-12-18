@@ -148,6 +148,7 @@ class MainActivity : Activity() {
     private var keepScreenAwake = false
     private var openNowPlayingOnLaunch = false
     private var searchFilter = "All"
+    private var librarySectionIndex = 0
     private var catalogSearchRequestId = 0
     private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
     private var eqEnabled = true
@@ -2669,7 +2670,7 @@ class MainActivity : Activity() {
         val favourites = collectionTracks("favourites")
         val recent = collectionTracks("recent")
         val offline = runCatching { collectionTracks("offline") }.getOrDefault(emptyList())
-        var selected = 0
+        var selected = librarySectionIndex.coerceIn(0, 3)
 
         content.addView(text("YOUR MUSIC", 11f, secondary, true), margin(0, 8, 0, 5))
         val libraryHeading = text("Library", 28f, primary, true).apply {
@@ -2734,7 +2735,8 @@ class MainActivity : Activity() {
         }
 
         fun showSection(index: Int) {
-            selected = index
+            selected = index.coerceIn(0, 3)
+            librarySectionIndex = selected
             tabViews.forEachIndexed { i, tab ->
                 val active = i == index
                 tab.isSelected = active
