@@ -1961,12 +1961,15 @@ class MainActivity : Activity() {
         Thread {
             val bitmap = runCatching {
                 val connection = URL(url).openConnection() as HttpURLConnection
-                connection.connectTimeout = 8000
-                connection.readTimeout = 10000
-                connection.setRequestProperty("User-Agent", "Mozilla/5.0")
-                val decoded = connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                connection.disconnect()
-                decoded
+                try {
+                    connection.connectTimeout = 8000
+                    connection.readTimeout = 10000
+                    connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                    connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                } finally {
+                    // Artwork requests can fail or be cancelled; don't leave sockets hanging.
+                    connection.disconnect()
+                }
             }.getOrNull()
             if (bitmap != null) runOnUiThread {
                 if (target.tag == url) {
@@ -2012,14 +2015,17 @@ class MainActivity : Activity() {
         val candidate = given.replaceRange(match.range, "_$requestedKbps.${match.groupValues[2]}")
         val available = runCatching {
             val connection = URL(candidate).openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 6000
-            connection.readTimeout = 6000
-            connection.setRequestProperty("Range", "bytes=0-1")
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/134.0.0.0 Mobile Safari/537.36")
-            val code = connection.responseCode
-            connection.disconnect()
-            code in 200..299
+            try {
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 6000
+                connection.readTimeout = 6000
+                connection.setRequestProperty("Range", "bytes=0-1")
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/134.0.0.0 Mobile Safari/537.36")
+                connection.responseCode in 200..299
+            } finally {
+                // Always release the probe connection, including on CDN/network errors.
+                connection.disconnect()
+            }
         }.getOrDefault(false)
         return if (available) candidate else given
     }
