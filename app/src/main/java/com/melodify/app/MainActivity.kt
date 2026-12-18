@@ -395,6 +395,7 @@ class MainActivity : Activity() {
             "SEARCH" -> renderSearch()
             "LIBRARY" -> renderLibrary()
             "SETTINGS" -> renderSettings()
+            "PREMIUM" -> renderPremium()
             "NOW_PLAYING" -> renderNowPlaying()
             "DETAIL" -> renderDetailPage()
         }
@@ -4381,6 +4382,46 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun renderPremium() {
+        val gold = Color.rgb(232, 194, 112)
+        val ivory = Color.rgb(248, 245, 237)
+        val surface = Color.rgb(27, 27, 32)
+        val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
+        val reminderSaved = prefs.getBoolean("premium_interest_saved", false)
+
+        content.addView(text("MELODIFY PLUS", 12f, gold, true), margin(0, 8, 0, 6))
+        content.addView(text("Your music.\nWithout limits.", 32f, ivory, true), margin(0, 0, 0, 8))
+        content.addView(text("A cleaner, richer listening experience is on the way.", 14f, muted, false), margin(0, 0, 0, 20))
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(75, 55, 34), Color.rgb(31, 27, 25), Color.rgb(20, 20, 24))).apply { cornerRadius = dp(24).toFloat(); setStroke(dp(1), Color.rgb(133, 103, 58)) }
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        hero.addView(text("✦  PREMIUM EXPERIENCE", 11f, gold, true))
+        hero.addView(text("Made for the way\nyou listen.", 27f, ivory, true), margin(0, 12, 0, 8))
+        hero.addView(text("Explore the features planned for Melodify Plus. Existing music playback and library features stay free.", 13f, Color.rgb(211, 205, 194), false), margin(0, 0, 0, 16))
+        val status = TextView(this).apply { text = "COMING SOON"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(Color.rgb(34, 29, 21)); background = rounded(gold, 30); setPadding(dp(18), dp(12), dp(18), dp(12)) }
+        hero.addView(status, LinearLayout.LayoutParams(-2, dp(42)))
+        content.addView(hero, margin(0, 0, 0, 20))
+        content.addView(text("FEATURES IN DEVELOPMENT", 11f, gold, true), margin(0, 0, 0, 10))
+        val benefits = listOf(Triple("Ad-free listening", "Uninterrupted listening experience.", "✦"), Triple("Premium themes", "Exclusive colours and player styles.", "◈"), Triple("Enhanced audio options", "More control over supported audio settings.", "♫"), Triple("Listening insights", "Your listening trends and favourites.", "▥"), Triple("Priority feature access", "Early access to selected new features.", "⌁"))
+        benefits.forEach { item ->
+            val card = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = rounded(surface, 16); setPadding(dp(14), dp(13), dp(14), dp(13)) }
+            val glyph = TextView(this).apply { text = item.third; textSize = 22f; gravity = Gravity.CENTER; setTextColor(gold); background = rounded(Color.rgb(48, 40, 31), 13) }
+            card.addView(glyph, LinearLayout.LayoutParams(dp(44), dp(44)))
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            labels.addView(text(item.first, 15f, ivory, true))
+            labels.addView(text(item.second, 12f, muted, false), margin(0, 4, 0, 0))
+            card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+            content.addView(card, margin(0, 0, 0, 9))
+        }
+        content.addView(infoPanel("Pricing not announced", "No subscription price or payment is being collected yet. Final plans will appear here before purchases are enabled."), margin(0, 14, 0, 14))
+        content.addView(actionButton(if (reminderSaved) "✓  Interest saved on this device" else "♡  Save my interest in Premium").apply {
+            minimumHeight = dp(56)
+            setOnClickListener { prefs.edit().putBoolean("premium_interest_saved", !reminderSaved).apply(); Toast.makeText(this@MainActivity, if (!reminderSaved) "Preference saved on this device" else "Preference removed", Toast.LENGTH_SHORT).show(); render("PREMIUM") }
+        }, margin(0, 0, 0, 12))
+        content.addView(text("This is a local preference only. It does not start a subscription or send a notification.", 11f, muted, false), margin(2, 0, 0, 20))
+    }
     private fun bottomNav(): LinearLayout {
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -4399,6 +4440,7 @@ class MainActivity : Activity() {
             Triple("HOME", "⌂", "Home"),
             Triple("SEARCH", "⌕", "Search"),
             Triple("LIBRARY", "▣", "Library"),
+            Triple("PREMIUM", "✦", "Premium"),
             Triple("SETTINGS", "⚙", "Settings")
         )
         items.forEach { (tab, glyph, label) ->
