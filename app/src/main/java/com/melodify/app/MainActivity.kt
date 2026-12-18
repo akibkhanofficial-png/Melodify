@@ -786,13 +786,13 @@ class MainActivity : Activity() {
 
         val albums = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         albums.addView(artCard("Purple\nfrequency", "ELECTRONIC • MIX",
-            intArrayOf(0xFF6E36C8.toInt(), 0xFF24123F.toInt()), "♫"),
+            intArrayOf(0xFF6E36C8.toInt(), 0xFF24123F.toInt()), "♫", "electronic dance music mix"),
             LinearLayout.LayoutParams(dp(154), dp(188)).apply { rightMargin = dp(12) })
         albums.addView(artCard("After\ndark", "NIGHT DRIVE",
-            intArrayOf(0xFFDB5A86.toInt(), 0xFF4B1E58.toInt()), "☾"),
+            intArrayOf(0xFFDB5A86.toInt(), 0xFF4B1E58.toInt()), "☾", "late night drive synthwave songs"),
             LinearLayout.LayoutParams(dp(154), dp(188)).apply { rightMargin = dp(12) })
         albums.addView(artCard("Deep\nfocus", "CHILL • AMBIENT",
-            intArrayOf(0xFF248D91.toInt(), 0xFF17334B.toInt()), "◉"),
+            intArrayOf(0xFF248D91.toInt(), 0xFF17334B.toInt()), "◉", "deep focus ambient instrumental music"),
             LinearLayout.LayoutParams(dp(154), dp(188)))
         val albumScroll = android.widget.HorizontalScrollView(this).apply {
             contentDescription = "Music recommendations. Swipe horizontally to browse."
@@ -832,7 +832,7 @@ class MainActivity : Activity() {
         content.addView(library, margin(0, 0, 0, 14))
     }
 
-    private fun artCard(title: String, subtitle: String, colors: IntArray, symbol: String): View =
+    private fun artCard(title: String, subtitle: String, colors: IntArray, symbol: String, searchQuery: String): View =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
@@ -846,7 +846,11 @@ class MainActivity : Activity() {
             addView(text(symbol, 34f, Color.WHITE, true), LinearLayout.LayoutParams(-1, 0, 1f))
             addView(text(title, 19f, Color.WHITE, true))
             addView(text(subtitle, 9f, 0xFFE8E1F4.toInt(), true), margin(0, 5, 0, 0))
-            setOnClickListener { render("SEARCH") }
+            setOnClickListener {
+                pendingHomeSearchQuery = searchQuery
+                searchFilter = "All"
+                render("SEARCH")
+            }
         }
 
 
