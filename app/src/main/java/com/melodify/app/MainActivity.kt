@@ -1620,20 +1620,29 @@ class MainActivity : Activity() {
         content.addView(text("Search Bollywood, Punjabi, Bhojpuri and English music.", 14f, muted, false), margin(0, 0, 0, 18))
         val query = EditText(this).apply {
             hint = "Song or artist name"
+            contentDescription = "Search songs or artists"
             setHintTextColor(muted)
             setTextColor(if (lightTheme) Color.BLACK else Color.WHITE)
             textSize = 14f
             setSingleLine(true)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             setPadding(dp(16), 0, dp(16), 0)
             background = rounded(panel, 16)
         }
+        val restoredSearchQuery = pendingHomeSearchQuery
+        pendingHomeSearchQuery = ""
+        if (restoredSearchQuery.isNotBlank()) query.setText(restoredSearchQuery)
         content.addView(query, LinearLayout.LayoutParams(-1, dp(54)))
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(text("FILTER RESULTS", 10f, accent, true), margin(0, 16, 0, 8))
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("All", "Songs", "Artists", "Albums").forEach { filter ->
             filterRow.addView(actionButton(if (searchFilter == filter) "✓ $filter" else filter).apply {
-                setOnClickListener { searchFilter = filter; render("SEARCH") }
+                setOnClickListener {
+                    pendingHomeSearchQuery = query.text.toString()
+                    searchFilter = filter
+                    render("SEARCH")
+                }
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
         }
         content.addView(filterRow)
@@ -1666,6 +1675,20 @@ class MainActivity : Activity() {
             }
         }, margin(0, 12, 0, 0))
         content.addView(results, margin(0, 18, 0, 0))
+        query.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                val term = query.text.toString().trim()
+                if (term.isBlank()) query.error = "Enter a song or artist"
+                else {
+                    (getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                        ?.hideSoftInputFromWindow(query.windowToken, 0)
+                    query.clearFocus()
+                    searchCatalog(term, results, searchFilter)
+                }
+                true
+            } else false
+        }
+        if (restoredSearchQuery.isNotBlank()) searchCatalog(restoredSearchQuery, results, searchFilter)
     }
 
     private fun searchCatalog(term: String, results: LinearLayout, filter: String = "All") {
