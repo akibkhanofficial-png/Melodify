@@ -1504,44 +1504,88 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(searchTabs)
         }, margin(0, 10, 0, 8))
+        val suggestionPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun refreshSuggestions(raw: String) {
+            suggestionPanel.removeAllViews()
+            val term = raw.trim()
+            val suggestions = if (term.isBlank()) {
+                listOf("Popular songs", "Bollywood hits", "Punjabi hits", "New releases")
+            } else {
+                listOf(term, "$term songs", "$term artist").distinct()
+            }
+            suggestionPanel.addView(text("SUGGESTIONS", 10f, secondary, true), margin(0, 10, 0, 6))
+            suggestions.forEach { suggestion ->
+                val item = TextView(this).apply {
+                    text = "⌕  $suggestion"
+                    textSize = 13f
+                    setTextColor(primary)
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(9), dp(10), dp(9))
+                    isClickable = true
+                    setOnClickListener {
+                        query.setText(suggestion)
+                        query.setSelection(query.text.length)
+                        runSearch()
+                    }
+                }
+                suggestionPanel.addView(item)
+            }
+        }
+        refreshSuggestions(query.text.toString())
+        query.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                refreshSuggestions(text?.toString().orEmpty())
+            }
+            override fun afterTextChanged(editable: android.text.Editable?) {}
+        })
+        content.addView(suggestionPanel)
         results.contentDescription = "Music search results"
         results.isFocusable = true
         results.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         content.addView(results, margin(0, 8, 0, 0))
 
         content.addView(text("BROWSE BY MOOD", 10f, secondary, true), margin(0, 23, 0, 10))
-        val moods = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Chill", "Romantic", "Party", "Focus", "Workout", "Sad", "Sleep").forEach { mood ->
-            val chip = TextView(this).apply {
-                text = mood
-                contentDescription = "Search $mood music"
-                isFocusable = true
-                isClickable = true
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setTextColor(primary)
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(22).toFloat()
-                    setColor(surface)
-                    setStroke(dp(1), line)
+        val moodItems = listOf(
+            Triple("Chill", "🌙", intArrayOf(Color.rgb(53, 70, 126), Color.rgb(35, 43, 82))),
+            Triple("Commute", "🚗", intArrayOf(Color.rgb(34, 105, 117), Color.rgb(24, 66, 82))),
+            Triple("Energize", "⚡", intArrayOf(Color.rgb(153, 83, 48), Color.rgb(92, 48, 45))),
+            Triple("Feel Good", "☀️", intArrayOf(Color.rgb(151, 108, 40), Color.rgb(91, 67, 38))),
+            Triple("Focus", "🎧", intArrayOf(Color.rgb(76, 79, 119), Color.rgb(43, 47, 78))),
+            Triple("Gaming", "🎮", intArrayOf(Color.rgb(91, 57, 129), Color.rgb(54, 39, 88))),
+            Triple("Party", "🎉", intArrayOf(Color.rgb(142, 54, 104), Color.rgb(85, 38, 79))),
+            Triple("Romance", "❤️", intArrayOf(Color.rgb(151, 65, 82), Color.rgb(91, 39, 60))),
+            Triple("Sad", "🌧️", intArrayOf(Color.rgb(62, 89, 119), Color.rgb(38, 54, 78))),
+            Triple("Sleep", "💤", intArrayOf(Color.rgb(57, 65, 107), Color.rgb(34, 39, 73))),
+            Triple("Workout", "💪", intArrayOf(Color.rgb(137, 75, 43), Color.rgb(83, 48, 37)))
+        )
+        moodItems.chunked(2).forEach { pair ->
+            val moodRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { (mood, emoji, colors) ->
+                val card = TextView(this).apply {
+                    text = "$emoji\n$mood"
+                    contentDescription = "Search $mood music"
+                    isFocusable = true
+                    isClickable = true
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    typeface = Typeface.DEFAULT_BOLD
+                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+                        cornerRadius = dp(16).toFloat()
+                    }
+                    setOnClickListener {
+                        query.setText("$mood music")
+                        runSearch()
+                    }
                 }
-                setOnClickListener {
-                    query.setText("$mood music")
-                    results.removeAllViews()
-                    searchCatalog("$mood music", results, searchFilter)
-                }
+                moodRow.addView(card, LinearLayout.LayoutParams(0, dp(82), 1f).apply {
+                    if (moodRow.childCount == 1) marginEnd = dp(9)
+                })
             }
-            chip.minHeight = dp(48)
-            chip.stateDescription = "Tap to search $mood music"
-            moods.addView(chip, LinearLayout.LayoutParams(-2, dp(48)).apply { rightMargin = dp(8) })
+            if (pair.size == 1) moodRow.addView(View(this), LinearLayout.LayoutParams(0, dp(82), 1f))
+            content.addView(moodRow, margin(0, 0, 0, 9))
         }
-        content.addView(android.widget.HorizontalScrollView(this).apply {
-            contentDescription = "Browse music by mood"
-            isFocusable = true
-            isHorizontalScrollBarEnabled = false
-            addView(moods)
-        })
 
         content.addView(text("LANGUAGES", 10f, secondary, true), margin(0, 22, 0, 10))
         val languages = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1580,80 +1624,8 @@ class MainActivity : Activity() {
     }
 
     private fun renderDefaultSearch() {
-        content.addView(text("DISCOVER MUSIC", 14f, accent, true))
-        content.addView(text("Find your next track.", 27f, Color.WHITE, true), margin(0, 10, 0, 8))
-        content.addView(text("Search Bollywood, Punjabi, Bhojpuri and English music.", 14f, muted, false), margin(0, 0, 0, 18))
-        val query = EditText(this).apply {
-            hint = "Song or artist name"
-            contentDescription = "Search songs or artists"
-            setHintTextColor(muted)
-            setTextColor(if (lightTheme) Color.BLACK else Color.WHITE)
-            textSize = 14f
-            setSingleLine(true)
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-            setPadding(dp(16), 0, dp(16), 0)
-            background = rounded(panel, 16)
-        }
-        val restoredSearchQuery = pendingHomeSearchQuery
-        pendingHomeSearchQuery = ""
-        if (restoredSearchQuery.isNotBlank()) query.setText(restoredSearchQuery)
-        content.addView(query, LinearLayout.LayoutParams(-1, dp(54)))
-        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(text("FILTER RESULTS", 10f, accent, true), margin(0, 16, 0, 8))
-        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("All", "Songs", "Artists", "Albums").forEach { filter ->
-            filterRow.addView(actionButton(if (searchFilter == filter) "✓ $filter" else filter).apply {
-                setOnClickListener {
-                    pendingHomeSearchQuery = query.text.toString()
-                    searchFilter = filter
-                    render("SEARCH")
-                }
-            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
-        }
-        content.addView(filterRow)
-        content.addView(text("QUICK EXPLORE BY LANGUAGE", 10f, accent, true), margin(0, 18, 0, 9))
-        val languageChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Bollywood", "Haryanvi", "Punjabi", "Bhojpuri", "English").forEach { language ->
-            val chip = TextView(this).apply {
-                text = language
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-                background = rounded(panel, 24)
-                setOnClickListener {
-                    query.setText("$language songs")
-                    searchCatalog("$language songs", results)
-                }
-            }
-            languageChips.addView(chip, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(8) })
-        }
-        val languageScroll = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(languageChips)
-        }
-        content.addView(languageScroll)
-        content.addView(actionButton("Search music").apply {
-            setOnClickListener {
-                val term = query.text.toString().trim()
-                if (term.isBlank()) query.error = "Enter a song or artist" else searchCatalog(term, results, searchFilter)
-            }
-        }, margin(0, 12, 0, 0))
-        content.addView(results, margin(0, 18, 0, 0))
-        query.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
-                val term = query.text.toString().trim()
-                if (term.isBlank()) query.error = "Enter a song or artist"
-                else {
-                    (getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
-                        ?.hideSoftInputFromWindow(query.windowToken, 0)
-                    query.clearFocus()
-                    searchCatalog(term, results, searchFilter)
-                }
-                true
-            } else false
-        }
-        if (restoredSearchQuery.isNotBlank()) searchCatalog(restoredSearchQuery, results, searchFilter)
+        // Keep one consistent, redesigned search experience across theme presets.
+        renderRoyalTouchSearch()
     }
 
     private fun searchCatalog(term: String, results: LinearLayout, filter: String = "All") {
@@ -1766,6 +1738,15 @@ class MainActivity : Activity() {
                         val exact = ordered.filter { (track, _, _) ->
                             track.title.trim().equals(term.trim(), ignoreCase = true) ||
                                 track.artist.trim().equals(term.trim(), ignoreCase = true)
+                        }
+                        val suggestionRows = ordered.distinctBy { it.first.title.lowercase() + "|" + it.first.artist.lowercase() }.take(3)
+                        if (suggestionRows.isNotEmpty()) {
+                            results.addView(text("SUGGESTIONS", 11f, accent, true), margin(0, 0, 0, 7))
+                            suggestionRows.forEach { (track, _, duration) ->
+                                results.addView(infoPanel("⌕  " + track.title, track.artist + " • " + formatDuration(duration)).apply {
+                                    setOnClickListener { playQueuedTrack(track) }
+                                }, margin(0, 0, 0, 6))
+                            }
                         }
                         val first = ordered.firstOrNull()
                         if (first != null) {
