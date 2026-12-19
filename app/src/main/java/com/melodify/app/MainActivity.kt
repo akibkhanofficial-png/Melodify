@@ -2501,21 +2501,28 @@ class MainActivity : Activity() {
                 if (audioPassPage && currentTab == "SETTINGS") runOnUiThread { render("SETTINGS") }
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                val index = exoPlayer?.currentMediaItemIndex ?: -1
+                // Use the transitioned MediaItem ID as the source of truth. The player index
+                // can briefly be stale during notification/lock-screen skip actions.
+                val transitionedIndex = mediaItem?.mediaId?.toIntOrNull()
+                val index = transitionedIndex ?: exoPlayer?.currentMediaItemIndex ?: -1
                 if (index in activeQueueTracks.indices) {
                     currentQueueIndex = index
                     val track = activeQueueTracks[index]
                     currentTrackTitle = "${track.title} — ${track.artist}"
                     currentStreamUrl = track.streamUrl
                     currentArtworkUrl = track.artworkUrl
-                    PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
-                    if (track.artworkUrl.isNullOrBlank()) resolveCurrentTrackArtwork(track)
-                    nowPlayingLabel = "Playing: $currentTrackTitle"
+                    artworkLookupKey = null
                     PlaybackNotificationService.trackTitle = track.title
                     PlaybackNotificationService.trackArtist = track.artist
+                    PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
+                    nowPlayingLabel = "Playing: $currentTrackTitle"
+                    if (track.artworkUrl.isNullOrBlank()) resolveCurrentTrackArtwork(track)
                     updatePlaybackNotification()
                     saveRecentlyPlayed(track)
-                    if (::page.isInitialized) render(currentTab)
+                    // Rebuild the visible player/mini-player after the metadata state is updated.
+                    if (::page.isInitialized) uiHandler.post {
+                        if (!isFinishing && !isDestroyed) render(currentTab)
+                    }
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
