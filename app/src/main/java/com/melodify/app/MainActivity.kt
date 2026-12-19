@@ -1473,6 +1473,42 @@ class MainActivity : Activity() {
             } else false
         }
 
+        val searchTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("All", "Music", "Artist", "Video", "Album", "Playlist", "Featured").forEach { tab ->
+            val chip = TextView(this).apply {
+                text = tab
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(if (searchFilter == tab) Color.BLACK else primary)
+                setPadding(dp(13), dp(10), dp(13), dp(10))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(20).toFloat()
+                    setColor(if (searchFilter == tab) Color.rgb(235, 235, 239) else surface)
+                }
+                setOnClickListener {
+                    searchFilter = tab
+                    val term = query.text.toString().trim()
+                    if (term.isNotBlank()) {
+                        results.removeAllViews()
+                        if (tab == "Video" || tab == "Playlist" || tab == "Featured") {
+                            results.addView(infoPanel("$"+"tab results", "This catalogue is not available from the connected music sources yet."))
+                        } else searchCatalog(term, results, if (tab == "Artist") "Artists" else if (tab == "Album") "Albums" else "All")
+                    }
+                    pendingHomeSearchQuery = term
+                    render("SEARCH")
+                }
+            }
+            searchTabs.addView(chip, LinearLayout.LayoutParams(-2, dp(42)).apply { rightMargin = dp(5) })
+        }
+        content.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(searchTabs)
+        }, margin(0, 10, 0, 8))
+        results.contentDescription = "Music search results"
+        results.isFocusable = true
+        results.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        content.addView(results, margin(0, 8, 0, 0))
+
         content.addView(text("BROWSE BY MOOD", 10f, secondary, true), margin(0, 23, 0, 10))
         val moods = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Chill", "Romantic", "Party", "Focus", "Workout", "Sad", "Sleep").forEach { mood ->
@@ -1540,10 +1576,6 @@ class MainActivity : Activity() {
             addView(languages)
         })
 
-        results.contentDescription = "Music search results"
-        results.isFocusable = true
-        results.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        content.addView(results, margin(0, 17, 0, 0))
         if (initialHomeQuery.isNotBlank()) runSearch()
     }
 
