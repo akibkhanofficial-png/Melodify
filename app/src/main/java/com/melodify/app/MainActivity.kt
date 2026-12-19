@@ -1325,11 +1325,48 @@ class MainActivity : Activity() {
 
     private fun renderNowPlaying() {
         val playerTop = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(4), dp(2), dp(10))
         }
-        playerTop.addView(text("MELODIFY", 10f, Color.rgb(157, 157, 165), true).apply { letterSpacing = 0.18f })
-        playerTop.addView(text("Now playing", 27f, Color.rgb(245, 245, 247), true), margin(0, 4, 0, 0))
+        val collapsePlayer = TextView(this).apply {
+            text = "⌄"
+            contentDescription = "Close player and return to music"
+            textSize = 28f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(245, 245, 247))
+            background = rounded(panel, 16)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                render(playerReturnTab.takeIf { it != "NOW_PLAYING" } ?: "HOME")
+            }
+        }
+        playerTop.addView(collapsePlayer, LinearLayout.LayoutParams(dp(46), dp(46)))
+        val playerHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        playerHeading.addView(text("MELODIFY", 10f, Color.rgb(157, 157, 165), true).apply {
+            letterSpacing = 0.18f
+        })
+        playerHeading.addView(text("Now playing", 24f, Color.rgb(245, 245, 247), true), margin(0, 3, 0, 0))
+        playerTop.addView(playerHeading, LinearLayout.LayoutParams(0, -2, 1f))
+        val queueShortcut = TextView(this).apply {
+            text = "☷"
+            contentDescription = "Open Up Next queue"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(245, 245, 247))
+            background = rounded(panel, 16)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showUpNextQueue() }
+        }
+        playerTop.addView(queueShortcut, LinearLayout.LayoutParams(dp(46), dp(46)))
         content.addView(playerTop, margin(0, 0, 0, 8))
         val nowHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
