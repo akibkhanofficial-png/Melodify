@@ -589,15 +589,42 @@ class MainActivity : Activity() {
         content.addView(sectionHeader)
 
         val recent = collectionTracks("recent")
-        val recommendationTracks = when {
-            queueTracks.isNotEmpty() -> queueTracks.take(8).toList()
-            recent.isNotEmpty() -> recent.take(8)
-            else -> emptyList()
-        }
-        if (recommendationTracks.isNotEmpty()) {
-            recommendationTracks.take(6).forEach { track ->
-                content.addView(homeRecommendationRow(track, recommendationTracks), margin(0, 0, 0, 7))
+        // Build a real, de-duplicated recommendation pool from the user's available music.
+        // Never repeat tracks just to fill the carousel.
+        val recommendationPool = mutableListOf<Track>()
+        fun addRecommendationTracks(items: List<Track>) {
+            items.forEach { candidate ->
+                if (recommendationPool.none { it.streamUrl == candidate.streamUrl }) {
+                    recommendationPool.add(candidate)
+                }
             }
+        }
+        addRecommendationTracks(queueTracks.toList())
+        addRecommendationTracks(recent)
+        addRecommendationTracks(collectionTracks("favourites"))
+        addRecommendationTracks(collectionTracks("offline"))
+        getPlaylistNames().forEach { playlistName ->
+            addRecommendationTracks(collectionTracks(playlistStorageKey(playlistName)))
+        }
+        val recommendationTracks = recommendationPool.take(20)
+        if (recommendationTracks.isNotEmpty()) {
+            val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+            val cardWidthDp = ((screenWidthDp - 44) / 3).coerceAtLeast(92)
+            val cards = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            recommendationTracks.forEach { track ->
+                cards.addView(homeRecommendationCard(track, recommendationTracks, cardWidthDp),
+                    LinearLayout.LayoutParams(dp(cardWidthDp), -2).apply { rightMargin = dp(10) })
+            }
+            val carousel = android.widget.HorizontalScrollView(this).apply {
+                contentDescription = "Recommended for You. Swipe horizontally to browse up to twenty songs."
+                isHorizontalScrollBarEnabled = false
+                isVerticalScrollBarEnabled = false
+                clipToPadding = false
+                isFillViewport = false
+                addView(cards)
+            }
+            content.addView(carousel, margin(0, 0, 0, 8))
+            content.addView(text("Swipe to discover more songs", 10f, Color.GRAY, false), margin(0, 2, 0, 0))
         } else {
             val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             content.addView(results)
@@ -800,6 +827,37 @@ class MainActivity : Activity() {
     }
 
     private var speedDialog: android.app.AlertDialog? = null
+
+    private fun homeRecommendationCard(track: Track, tracks: List<Track>, cardWidthDp: Int): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                queueTracks.clear()
+                queueTracks.addAll(tracks)
+                playQueuedTrack(track)
+            }
+            contentDescription = "Play ${track.title} by ${track.artist}"
+        }
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(Color.rgb(30, 30, 32), 16)
+            clipToOutline = true
+            track.artworkUrl?.let { loadArtwork(it, this) }
+            contentDescription = "Album artwork for ${track.title}"
+        }
+        card.addView(cover, LinearLayout.LayoutParams(-1, dp(cardWidthDp)))
+        card.addView(text(track.title, 12f, Color.WHITE, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, margin(0, 7, 0, 0))
+        card.addView(text(track.artist, 10f, Color.GRAY, false).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, margin(0, 3, 0, 0))
+        return card
+    }
 
     private fun homeRecommendationRow(track: Track, tracks: List<Track>): View {
         val row = LinearLayout(this).apply {
