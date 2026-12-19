@@ -2104,18 +2104,25 @@ class MainActivity : Activity() {
                                 added++
                             }
                     } else {
-                        val ordered = parsedTracks.sortedBy { (track, _, _) ->
+                        // Rank song titles ahead of artist/album matches. A query that
+                        // exactly matches an artist must not incorrectly promote an unrelated
+                        // track as the exact song result.
+                        val normalizedTerm = term.trim()
+                        val ordered = parsedTracks.sortedBy { (track, album, _) ->
                             when {
-                                track.title.trim().equals(term.trim(), ignoreCase = true) ||
-                                    track.artist.trim().equals(term.trim(), ignoreCase = true) -> 0
-                                track.title.contains(term, ignoreCase = true) ||
-                                    track.artist.contains(term, ignoreCase = true) -> 1
-                                else -> 2
+                                track.title.trim().equals(normalizedTerm, ignoreCase = true) -> 0
+                                track.title.trim().startsWith(normalizedTerm, ignoreCase = true) -> 1
+                                track.title.contains(normalizedTerm, ignoreCase = true) -> 2
+                                track.artist.trim().equals(normalizedTerm, ignoreCase = true) -> 3
+                                track.artist.contains(normalizedTerm, ignoreCase = true) -> 4
+                                album.contains(normalizedTerm, ignoreCase = true) -> 5
+                                else -> 6
                             }
                         }
+                        // Exact Matches means exact track-title matches only; artist
+                        // matches remain discoverable below without being mislabeled.
                         val exact = ordered.filter { (track, _, _) ->
-                            track.title.trim().equals(term.trim(), ignoreCase = true) ||
-                                track.artist.trim().equals(term.trim(), ignoreCase = true)
+                            track.title.trim().equals(normalizedTerm, ignoreCase = true)
                         }
                         val first = ordered.firstOrNull()
                         if (first != null) {
