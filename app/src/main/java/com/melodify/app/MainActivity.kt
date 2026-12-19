@@ -3239,7 +3239,6 @@ class MainActivity : Activity() {
                         render("SETTINGS")
                     }
                 }, margin(0, 0, 0, 10))
-                content.addView(text(item.third, 12f, muted, false), margin(4, -7, 0, 12))
             }
             return
         }
