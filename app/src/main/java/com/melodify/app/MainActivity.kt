@@ -4248,14 +4248,15 @@ class MainActivity : Activity() {
                 }
             }
         }.onFailure { Toast.makeText(this, "Could not read local music: ${it.message}", Toast.LENGTH_LONG).show() }
+        // Scanning the device should populate the Offline library, not start playback.
+        saveCollection("offline", tracks)
+        librarySectionIndex = 3
+        render("LIBRARY")
         if (tracks.isEmpty()) {
-            Toast.makeText(this, "No local music found on this phone.", Toast.LENGTH_SHORT).show()
-            return
+            Toast.makeText(this, "Scan complete. No local music found.", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Added ${tracks.size} local songs to Offline", Toast.LENGTH_SHORT).show()
         }
-        queueTracks.clear()
-        queueTracks.addAll(tracks)
-        playQueuedTrack(tracks.first())
-        Toast.makeText(this, "Loaded ${tracks.size} local songs", Toast.LENGTH_SHORT).show()
     }
 
     private fun loadLyrics(title: String, artist: String, target: LinearLayout) {
