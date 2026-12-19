@@ -1920,8 +1920,24 @@ class MainActivity : Activity() {
         queueTracks.clear()
         results.removeAllViews()
         results.addView(text("Searching enabled music sources...", 14f, muted, false))
+        if (filter == "Video" || filter == "Playlist" || filter == "Featured") {
+            val message = when (filter) {
+                "Video" -> "Video search is not supported by the connected music catalogues yet."
+                "Playlist" -> "Playlist search is not supported by the connected music catalogues yet."
+                else -> "Featured results are not supplied by the connected music catalogues yet."
+            }
+            results.removeAllViews()
+            results.addView(infoPanel("$filter results", message))
+            return
+        }
+        val normalizedFilter = when (filter) {
+            "Artist" -> "Artists"
+            "Album" -> "Albums"
+            "Music" -> "All"
+            else -> filter
+        }
         if (!jioSaavnEnabled) {
-            if (audiusEnabled && requestId == catalogSearchRequestId && results.isAttachedToWindow) searchAudiusCatalog(term, results, filter, requestId)
+            if (audiusEnabled && requestId == catalogSearchRequestId && results.isAttachedToWindow) searchAudiusCatalog(term, results, normalizedFilter, requestId)
             else results.addView(infoPanel("No music source enabled", "Open Settings and enable a catalogue."))
             return
         }
@@ -1974,7 +1990,7 @@ class MainActivity : Activity() {
                     val seenArtists = mutableSetOf<String>()
                     val seenAlbums = mutableSetOf<String>()
                     var added = 0
-                    if (filter == "Artists") {
+                    if (normalizedFilter == "Artists") {
                         results.addView(text("TOP RESULTS", 11f, accent, true), margin(0, 0, 0, 9))
                         parsedTracks.firstOrNull()?.let { (track, _, _) ->
                             results.addView(infoPanel("♫  " + track.artist, "Artist • Tap to explore songs").apply {
@@ -1992,7 +2008,7 @@ class MainActivity : Activity() {
                                 added++
                             }
                         }
-                    } else if (filter == "Albums") {
+                    } else if (normalizedFilter == "Albums") {
                         results.addView(text("TOP RESULTS", 11f, accent, true), margin(0, 0, 0, 9))
                         parsedTracks.firstOrNull()?.let { (track, album, _) ->
                             if (album.isNotBlank()) {
