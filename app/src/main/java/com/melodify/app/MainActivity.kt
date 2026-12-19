@@ -2051,6 +2051,21 @@ class MainActivity : Activity() {
                                     margin(0, 0, 0, 8))
                                 added++
                             }
+                    } else if (normalizedFilter == "AlbumDetail") {
+                        val albumTracks = parsedTracks.filter { (_, album, _) ->
+                            album.equals(term, ignoreCase = true) ||
+                                album.contains(term, ignoreCase = true) ||
+                                term.contains(album, ignoreCase = true)
+                        }.ifEmpty { parsedTracks }
+                        results.addView(text("ALBUM TRACKS", 11f, accent, true), margin(0, 0, 0, 9))
+                        albumTracks.distinctBy { it.first.title.lowercase() + "|" + it.first.artist.lowercase() }
+                            .forEach { (track, album, duration) ->
+                                queueTracks.add(track)
+                                results.addView(trackResultRow(track.title, track.artist, formatDuration(duration),
+                                    "JioSaavn", album, track.artworkUrl) { playQueuedTrack(track) },
+                                    margin(0, 0, 0, 8))
+                                added++
+                            }
                     } else {
                         val ordered = parsedTracks.sortedBy { (track, _, _) ->
                             when {
@@ -4568,7 +4583,7 @@ class MainActivity : Activity() {
         content.addView(results)
         val query = if (detailKind == "ALBUM") "$detailName $detailArtist" else detailName
         // Artist pages show releases first, followed by playable songs.
-        searchCatalog(query, results, if (detailKind == "ARTIST") "ArtistDetail" else "All")
+        searchCatalog(query, results, if (detailKind == "ARTIST") "ArtistDetail" else "AlbumDetail")
     }
 
     private fun loadOfflineMusic() {
