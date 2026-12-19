@@ -1504,23 +1504,39 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(searchTabs)
         }, margin(0, 10, 0, 8))
-        val suggestionPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val suggestionPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(15).toFloat()
+                setColor(Color.rgb(20, 20, 24))
+                setStroke(dp(1), line)
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
         fun refreshSuggestions(raw: String) {
             suggestionPanel.removeAllViews()
             val term = raw.trim()
             val suggestions = if (term.isBlank()) {
-                listOf("Popular songs", "Bollywood hits", "Punjabi hits", "New releases")
+                listOf("Popular songs", "Bollywood hits", "Punjabi hits", "Bhojpuri hits", "New releases")
             } else {
-                listOf(term, "$term songs", "$term artist").distinct()
+                listOf(term, "$term songs", "$term artist", "$term album").distinct()
             }
-            suggestionPanel.addView(text("SUGGESTIONS", 10f, secondary, true), margin(0, 10, 0, 6))
+            suggestionPanel.addView(text(if (term.isBlank()) "TRY SEARCHING" else "SUGGESTED SEARCHES", 10f, secondary, true), margin(0, 0, 0, 8))
+            val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             suggestions.forEach { suggestion ->
                 val item = TextView(this).apply {
                     text = "⌕  $suggestion"
-                    textSize = 13f
+                    contentDescription = "Search for $suggestion"
+                    textSize = 12f
                     setTextColor(primary)
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(10), dp(9), dp(10), dp(9))
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(9), dp(12), dp(9))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(18).toFloat()
+                        setColor(surface)
+                        setStroke(dp(1), line)
+                    }
+                    isFocusable = true
                     isClickable = true
                     setOnClickListener {
                         query.setText(suggestion)
@@ -1528,8 +1544,12 @@ class MainActivity : Activity() {
                         runSearch()
                     }
                 }
-                suggestionPanel.addView(item)
+                chips.addView(item, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(7) })
             }
+            suggestionPanel.addView(android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(chips)
+            })
         }
         refreshSuggestions(query.text.toString())
         query.addTextChangedListener(object : android.text.TextWatcher {
@@ -1539,7 +1559,7 @@ class MainActivity : Activity() {
             }
             override fun afterTextChanged(editable: android.text.Editable?) {}
         })
-        content.addView(suggestionPanel)
+        content.addView(suggestionPanel, margin(0, 10, 0, 0))
         results.contentDescription = "Music search results"
         results.isFocusable = true
         results.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
