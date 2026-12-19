@@ -5,6 +5,7 @@ import android.content.Intent
 import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -56,9 +57,23 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 
 @UnstableApi
 class MainActivity : Activity() {
+    // Artwork is cached in memory and on disk so covers reappear immediately on later launches.
+    private val artworkMemoryCache by lazy {
+        object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt()) {
+            override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+        }
+    }
+    private val artworkExecutor = Executors.newFixedThreadPool(3)
+    private val artworkLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
+
     private var bg = Color.rgb(12, 14, 25)
     private var panel = Color.rgb(25, 29, 46)
     private var accent = Color.rgb(168, 117, 255)
@@ -1848,11 +1863,11 @@ class MainActivity : Activity() {
                     val duration = more.optString("duration", "0").toIntOrNull() ?: 0
                     val decryptedUrl = decryptSaavnUrl(encrypted) ?: continue
                     val has320 = more.optString("320kbps").equals("true", ignoreCase = true)
-                    val streamUrl = if (filter == "Artists" || filter == "Albums") {
-                        decryptedUrl
-                    } else {
-                        resolveSaavnRendition(decryptedUrl, preferredSaavnKbps(has320))
-                    }
+                    // Do not probe a separate CDN URL for every search result.
+                    // That added one network round-trip per track before results appeared.
+                    // Keep the provider's resolved URL; playback starts directly and avoids
+                    // serial quality probes delaying the entire search response.
+                    val streamUrl = decryptedUrl
                     val imageArray = item.optJSONArray("image")
                     val artworkUrl = imageArray?.optJSONObject(imageArray.length() - 1)?.optString("url")
                         ?.takeIf { it.startsWith("http") }
@@ -2166,35 +2181,66 @@ class MainActivity : Activity() {
         return found
     }
 
+    private fun artworkCacheFile(url: String): File {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val directory = File(cacheDir, "melodify_artwork").apply { mkdirs() }
+        return File(directory, "$digest.img")
+    }
+
+    private fun decodeArtwork(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
+    }
+
     private fun loadArtwork(url: String, target: ImageView) {
         target.tag = url
-        Thread {
-            val bitmap = runCatching {
-                val connection = URL(url).openConnection() as HttpURLConnection
-                try {
-                    connection.connectTimeout = 8000
-                    connection.readTimeout = 10000
-                    connection.setRequestProperty("User-Agent", "Mozilla/5.0")
-                    connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                } finally {
-                    // Artwork requests can fail or be cancelled; don't leave sockets hanging.
-                    connection.disconnect()
+        artworkMemoryCache.get(url)?.let { cached ->
+            target.setImageBitmap(cached)
+            return
+        }
+        if (!artworkLoadsInFlight.add(url)) return
+        artworkExecutor.execute {
+            var bitmap = runCatching {
+                val cacheFile = artworkCacheFile(url)
+                val bytes = if (cacheFile.exists() && cacheFile.length() > 0L) {
+                    cacheFile.readBytes()
+                } else {
+                    val connection = URL(url).openConnection() as HttpURLConnection
+                    val downloaded = try {
+                        connection.connectTimeout = 5000
+                        connection.readTimeout = 7000
+                        connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                        connection.inputStream.use { it.readBytes() }
+                    } finally {
+                        connection.disconnect()
+                    }
+                    runCatching { FileOutputStream(cacheFile).use { it.write(downloaded) } }
+                    downloaded
                 }
+                decodeArtwork(bytes)
             }.getOrNull()
-            if (bitmap != null) runOnUiThread {
-                if (target.tag == url) {
-                    val previous = target.drawable
-                        ?: android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-                    val next = android.graphics.drawable.BitmapDrawable(resources, bitmap)
-                    val crossfade = android.graphics.drawable.TransitionDrawable(
-                        arrayOf(previous, next)
-                    ).apply { isCrossFadeEnabled = true }
-                    target.setImageDrawable(crossfade)
-                    crossfade.startTransition(280)
+            artworkLoadsInFlight.remove(url)
+            if (bitmap != null) {
+                artworkMemoryCache.put(url, bitmap)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && target.tag == url) {
+                        val previous = target.drawable ?: android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+                        val next = android.graphics.drawable.BitmapDrawable(resources, bitmap)
+                        val crossfade = android.graphics.drawable.TransitionDrawable(arrayOf(previous, next))
+                            .apply { isCrossFadeEnabled = true }
+                        target.setImageDrawable(crossfade)
+                        crossfade.startTransition(140)
+                    }
+                    if (!isFinishing && !isDestroyed && dynamicThemeEnabled) applyDynamicAccent(bitmap)
                 }
-                if (dynamicThemeEnabled) applyDynamicAccent(bitmap)
             }
-        }.start()
+        }
     }
 
     private fun decryptSaavnUrl(encrypted: String): String? = runCatching {
