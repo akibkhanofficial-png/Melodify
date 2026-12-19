@@ -1667,6 +1667,9 @@ class MainActivity : Activity() {
         query.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
         content.addView(query, LinearLayout.LayoutParams(-1, dp(54)))
 
+        val browseViews = mutableListOf<View>()
+        lateinit var suggestionPanel: LinearLayout
+        var hasActiveSearch = initialHomeQuery.isNotBlank()
         val runSearch = {
             val term = query.text.toString().trim()
             if (term.isBlank()) query.error = "Enter a song or artist"
@@ -1674,6 +1677,9 @@ class MainActivity : Activity() {
                 (getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
                     ?.hideSoftInputFromWindow(query.windowToken, 0)
                 query.clearFocus()
+                hasActiveSearch = true
+                suggestionPanel.visibility = View.GONE
+                browseViews.forEach { it.visibility = View.GONE }
                 results.removeAllViews()
                 searchCatalog(term, results, searchFilter)
             }
@@ -1720,9 +1726,22 @@ class MainActivity : Activity() {
                     val term = query.text.toString().trim()
                     if (term.isNotBlank()) {
                         results.removeAllViews()
+                        hasActiveSearch = true
+                        suggestionPanel.visibility = View.GONE
+                        browseViews.forEach { it.visibility = View.GONE }
                         if (tab == "Video" || tab == "Playlist" || tab == "Featured") {
-                            results.addView(infoPanel("$"+"tab results", "This catalogue is not available from the connected music sources yet."))
-                        } else searchCatalog(term, results, if (tab == "Artist") "Artists" else if (tab == "Album") "Albums" else "All")
+                            results.removeAllViews()
+                            val explanation = when (tab) {
+                                "Video" -> "Video search is not provided by the connected music catalogues yet."
+                                "Playlist" -> "Playlist search is not provided by the connected music catalogues yet."
+                                else -> "Featured catalogue is not available from the connected music sources yet."
+                            }
+                            results.addView(infoPanel("${tab} results", explanation))
+                        } else searchCatalog(term, results, when (tab) {
+                            "Artist" -> "Artists"
+                            "Album" -> "Albums"
+                            else -> "All"
+                        })
                     }
                     pendingHomeSearchQuery = term
                     render("SEARCH")
@@ -1734,7 +1753,7 @@ class MainActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             addView(searchTabs)
         }, margin(0, 10, 0, 8))
-        val suggestionPanel = LinearLayout(this).apply {
+        suggestionPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = dp(15).toFloat()
@@ -1785,7 +1804,14 @@ class MainActivity : Activity() {
         query.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
-                refreshSuggestions(text?.toString().orEmpty())
+                val typed = text?.toString().orEmpty()
+                refreshSuggestions(typed)
+                if (typed.isBlank() && hasActiveSearch) {
+                    hasActiveSearch = false
+                    results.removeAllViews()
+                    suggestionPanel.visibility = View.VISIBLE
+                    browseViews.forEach { it.visibility = View.VISIBLE }
+                }
             }
             override fun afterTextChanged(editable: android.text.Editable?) {}
         })
@@ -1795,7 +1821,9 @@ class MainActivity : Activity() {
         results.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         content.addView(results, margin(0, 8, 0, 0))
 
-        content.addView(text("BROWSE BY MOOD", 10f, secondary, true), margin(0, 23, 0, 10))
+        val moodHeading = text("BROWSE BY MOOD", 10f, secondary, true)
+        content.addView(moodHeading, margin(0, 23, 0, 10))
+        browseViews.add(moodHeading)
         val moodItems = listOf(
             Triple("Chill", "🌙", intArrayOf(Color.rgb(53, 70, 126), Color.rgb(35, 43, 82))),
             Triple("Commute", "🚗", intArrayOf(Color.rgb(34, 105, 117), Color.rgb(24, 66, 82))),
@@ -1835,9 +1863,12 @@ class MainActivity : Activity() {
             }
             if (pair.size == 1) moodRow.addView(View(this), LinearLayout.LayoutParams(0, dp(82), 1f))
             content.addView(moodRow, margin(0, 0, 0, 9))
+            browseViews.add(moodRow)
         }
 
-        content.addView(text("LANGUAGES", 10f, secondary, true), margin(0, 22, 0, 10))
+        val languagesHeading = text("LANGUAGES", 10f, secondary, true)
+        content.addView(languagesHeading, margin(0, 22, 0, 10))
+        browseViews.add(languagesHeading)
         val languages = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Bollywood", "Haryanvi", "Punjabi", "Bhojpuri", "English").forEach { language ->
             val chip = TextView(this).apply {
@@ -1863,14 +1894,20 @@ class MainActivity : Activity() {
             chip.stateDescription = "Tap to browse $language songs"
             languages.addView(chip, LinearLayout.LayoutParams(-2, dp(48)).apply { rightMargin = dp(7) })
         }
-        content.addView(android.widget.HorizontalScrollView(this).apply {
+        val languagesScroller = android.widget.HorizontalScrollView(this).apply {
             contentDescription = "Browse music by language"
             isFocusable = true
             isHorizontalScrollBarEnabled = false
             addView(languages)
-        })
+        }
+        content.addView(languagesScroller)
+        browseViews.add(languagesScroller)
 
-        if (initialHomeQuery.isNotBlank()) runSearch()
+        if (initialHomeQuery.isNotBlank()) {
+            suggestionPanel.visibility = View.GONE
+            browseViews.forEach { it.visibility = View.GONE }
+            runSearch()
+        }
     }
 
     private fun renderDefaultSearch() {
@@ -1988,15 +2025,6 @@ class MainActivity : Activity() {
                         val exact = ordered.filter { (track, _, _) ->
                             track.title.trim().equals(term.trim(), ignoreCase = true) ||
                                 track.artist.trim().equals(term.trim(), ignoreCase = true)
-                        }
-                        val suggestionRows = ordered.distinctBy { it.first.title.lowercase() + "|" + it.first.artist.lowercase() }.take(3)
-                        if (suggestionRows.isNotEmpty()) {
-                            results.addView(text("SUGGESTIONS", 11f, accent, true), margin(0, 0, 0, 7))
-                            suggestionRows.forEach { (track, _, duration) ->
-                                results.addView(infoPanel("⌕  " + track.title, track.artist + " • " + formatDuration(duration)).apply {
-                                    setOnClickListener { playQueuedTrack(track) }
-                                }, margin(0, 0, 0, 6))
-                            }
                         }
                         val first = ordered.firstOrNull()
                         if (first != null) {
