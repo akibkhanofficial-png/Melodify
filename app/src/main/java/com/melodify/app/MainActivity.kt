@@ -485,6 +485,7 @@ class MainActivity : Activity() {
         }
         topBar.addView(profile, LinearLayout.LayoutParams(dp(54), dp(54)))
         content.addView(topBar, margin(0, 0, 0, 8))
+        content.addView(speedDialHomeCard(), margin(0, 0, 0, 16))
 
         // Large artwork-led now-playing canvas. When idle, retain the same space
         // and show the empty-state message just like the supplied reference.
@@ -628,6 +629,162 @@ class MainActivity : Activity() {
             addView(discover)
         })
     }
+
+
+    private fun speedDialTracks(): List<Track> {
+        val combined = mutableListOf<Track>()
+        listOf("recent", "favourites", "offline").forEach { key ->
+            collectionTracks(key).forEach { track ->
+                if (combined.none { it.streamUrl == track.streamUrl }) combined.add(track)
+            }
+        }
+        getPlaylistNames().forEach { name ->
+            collectionTracks(playlistStorageKey(name)).forEach { track ->
+                if (combined.none { it.streamUrl == track.streamUrl }) combined.add(track)
+            }
+        }
+        queueTracks.forEach { track ->
+            if (combined.none { it.streamUrl == track.streamUrl }) combined.add(track)
+        }
+        return combined.take(9)
+    }
+
+    private fun speedDialHomeCard(): View {
+        val gold = Color.rgb(220, 184, 112)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(14), dp(14))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(43, 34, 22), Color.rgb(17, 17, 18))).apply {
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.rgb(112, 86, 48))
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showSpeedDialGrid() }
+        }
+        val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        copy.addView(text("SUMMON SPEED DIAL", 10f, gold, true).apply { letterSpacing = 0.14f })
+        copy.addView(text("Your music, one tap away", 16f, Color.WHITE, true), margin(0, 5, 0, 4))
+        copy.addView(text("Tap to open your quick music grid", 11f, Color.rgb(185, 177, 160), false))
+        card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        val collage = android.widget.FrameLayout(this).apply { contentDescription = "Speed Dial album artwork collage" }
+        val covers = speedDialTracks().take(3)
+        listOf(0 to -dp(9), 1 to 0, 2 to dp(9)).forEach { (index, offset) ->
+            val cover = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = rounded(Color.rgb(54, 47, 35), 10)
+                clipToOutline = true
+                rotation = when (index) { 0 -> -13f; 1 -> 0f; else -> 13f }
+                covers.getOrNull(index)?.artworkUrl?.let { loadArtwork(it, this) }
+                contentDescription = covers.getOrNull(index)?.let { "Cover art: ${it.title}" } ?: "Music artwork"
+            }
+            collage.addView(cover, android.widget.FrameLayout.LayoutParams(dp(48), dp(58), Gravity.CENTER).apply { leftMargin = offset })
+        }
+        card.addView(collage, LinearLayout.LayoutParams(dp(112), dp(66)))
+        card.contentDescription = "Summon Speed Dial. Open quick music shortcuts."
+        return card
+    }
+
+    private fun showSpeedDialGrid() {
+        val tracks = speedDialTracks()
+        val gold = Color.rgb(220, 184, 112)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(17, 17, 19))
+                cornerRadius = dp(22).toFloat()
+            }
+        }
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val headingText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        headingText.addView(text("SPEED DIAL", 11f, gold, true))
+        headingText.addView(text("Your quick music picks", 19f, Color.WHITE, true), margin(0, 3, 0, 0))
+        heading.addView(headingText, LinearLayout.LayoutParams(0, -2, 1f))
+        val random = TextView(this).apply {
+            text = "⤨  Random"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(25, 23, 19))
+            background = rounded(gold, 20)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (tracks.isNotEmpty()) {
+                    val chosen = tracks.random()
+                    queueTracks.clear()
+                    queueTracks.addAll(tracks)
+                    playQueuedTrack(chosen)
+                    speedDialog?.dismiss()
+                } else Toast.makeText(this@MainActivity, "Play or save some music first", Toast.LENGTH_SHORT).show()
+            }
+        }
+        heading.addView(random)
+        root.addView(heading, margin(0, 0, 0, 14))
+        val grid = android.widget.GridLayout(this).apply { columnCount = 3; rowCount = 3; alignmentMode = android.widget.GridLayout.ALIGN_BOUNDS; useDefaultMargins = false }
+        if (tracks.isEmpty()) {
+            root.addView(text("Your Speed Dial is waiting for music. Play a song or add tracks to Favourites and they will appear here.", 13f, Color.LTGRAY, false), margin(0, 12, 0, 16))
+        } else {
+            tracks.forEachIndexed { index, track ->
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(5), dp(5), dp(5), dp(8))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        queueTracks.clear()
+                        queueTracks.addAll(tracks)
+                        playQueuedTrack(track)
+                        speedDialog?.dismiss()
+                    }
+                    setOnLongClickListener {
+                        android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle(track.title)
+                            .setItems(arrayOf("Play now", "Add to favourites", "Add to playlist", "View artist")) { _, which ->
+                                when (which) {
+                                    0 -> { queueTracks.clear(); queueTracks.addAll(tracks); playQueuedTrack(track); speedDialog?.dismiss() }
+                                    1 -> {
+                                        val added = toggleFavourite(track)
+                                        Toast.makeText(this@MainActivity, if (added) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
+                                    }
+                                    2 -> showAddToPlaylistDialog(track)
+                                    3 -> { speedDialog?.dismiss(); openDetailPage("ARTIST", track.artist) }
+                                }
+                            }.show()
+                        true
+                    }
+                }
+                val art = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = rounded(Color.rgb(43, 39, 31), 14)
+                    clipToOutline = true
+                    track.artworkUrl?.let { loadArtwork(it, this) }
+                    contentDescription = "Play ${track.title} by ${track.artist}"
+                }
+                tile.addView(art, LinearLayout.LayoutParams(dp(82), dp(82)))
+                tile.addView(text(track.title, 11f, Color.WHITE, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, margin(0, 6, 0, 0))
+                tile.addView(text(track.artist, 9f, Color.LTGRAY, false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER }, margin(0, 2, 0, 0))
+                val params = android.widget.GridLayout.LayoutParams(
+                    android.widget.GridLayout.spec(index / 3, 1f),
+                    android.widget.GridLayout.spec(index % 3, 1f)
+                ).apply { width = 0; height = -2; setMargins(dp(2), dp(2), dp(2), dp(2)) }
+                grid.addView(tile, params)
+            }
+            root.addView(grid)
+        }
+        root.addView(text("Tap a cover to play • Long-press for more actions", 10f, Color.GRAY, false), margin(0, 10, 0, 0))
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
+        speedDialog = android.app.AlertDialog.Builder(this).setView(scroll).setNegativeButton("Close", null).create()
+        speedDialog?.show()
+        speedDialog?.window?.setBackgroundDrawableResource(android.R.color.transparent)
+    }
+
+    private var speedDialog: android.app.AlertDialog? = null
 
     private fun homeRecommendationRow(track: Track, tracks: List<Track>): View {
         val row = LinearLayout(this).apply {
