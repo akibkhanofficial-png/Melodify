@@ -1712,28 +1712,91 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (requestId != catalogSearchRequestId || !results.isAttachedToWindow) return@runOnUiThread
                     results.removeAllViews()
-                    results.addView(text("JIOSAAVN • INDIAN & REGIONAL", 10f, accent, true), margin(0, 0, 0, 9))
-                    var added = 0
                     val seenArtists = mutableSetOf<String>()
                     val seenAlbums = mutableSetOf<String>()
-                    for ((track, album, duration) in parsedTracks) {
-                        when (filter) {
-                            "Artists" -> if (seenArtists.add(track.artist.lowercase())) {
-                                results.addView(infoPanel("♫  ${track.artist}", "Artist • Tap to explore songs").apply {
+                    var added = 0
+                    if (filter == "Artists") {
+                        results.addView(text("TOP RESULTS", 11f, accent, true), margin(0, 0, 0, 9))
+                        parsedTracks.firstOrNull()?.let { (track, _, _) ->
+                            results.addView(infoPanel("♫  " + track.artist, "Artist • Tap to explore songs").apply {
+                                setOnClickListener { openDetailPage("ARTIST", track.artist) }
+                            }, margin(0, 0, 0, 10))
+                            seenArtists.add(track.artist.lowercase())
+                            added++
+                        }
+                        results.addView(text("ARTISTS", 11f, accent, true), margin(0, 0, 0, 8))
+                        parsedTracks.forEach { (track, _, _) ->
+                            if (seenArtists.add(track.artist.lowercase())) {
+                                results.addView(infoPanel("♫  " + track.artist, "Artist • Tap to explore songs").apply {
                                     setOnClickListener { openDetailPage("ARTIST", track.artist) }
                                 }, margin(0, 0, 0, 8))
                                 added++
                             }
-                            "Albums" -> if (album.isNotBlank() && seenAlbums.add(album.lowercase())) {
-                                results.addView(infoPanel("▣  $album", "Album by ${track.artist} • Tap to explore").apply {
+                        }
+                    } else if (filter == "Albums") {
+                        results.addView(text("TOP RESULTS", 11f, accent, true), margin(0, 0, 0, 9))
+                        parsedTracks.firstOrNull()?.let { (track, album, _) ->
+                            if (album.isNotBlank()) {
+                                results.addView(infoPanel("▣  " + album, "Album by " + track.artist + " • Tap to explore").apply {
+                                    setOnClickListener { openDetailPage("ALBUM", album, track.artist) }
+                                }, margin(0, 0, 0, 10))
+                                seenAlbums.add(album.lowercase())
+                                added++
+                            }
+                        }
+                        results.addView(text("ALBUMS", 11f, accent, true), margin(0, 0, 0, 8))
+                        parsedTracks.forEach { (track, album, _) ->
+                            if (album.isNotBlank() && seenAlbums.add(album.lowercase())) {
+                                results.addView(infoPanel("▣  " + album, "Album by " + track.artist + " • Tap to explore").apply {
                                     setOnClickListener { openDetailPage("ALBUM", album, track.artist) }
                                 }, margin(0, 0, 0, 8))
                                 added++
                             }
-                            else -> {
+                        }
+                    } else {
+                        val ordered = parsedTracks.sortedBy { (track, _, _) ->
+                            when {
+                                track.title.trim().equals(term.trim(), ignoreCase = true) ||
+                                    track.artist.trim().equals(term.trim(), ignoreCase = true) -> 0
+                                track.title.contains(term, ignoreCase = true) ||
+                                    track.artist.contains(term, ignoreCase = true) -> 1
+                                else -> 2
+                            }
+                        }
+                        val exact = ordered.filter { (track, _, _) ->
+                            track.title.trim().equals(term.trim(), ignoreCase = true) ||
+                                track.artist.trim().equals(term.trim(), ignoreCase = true)
+                        }
+                        val first = ordered.firstOrNull()
+                        if (first != null) {
+                            val (track, album, duration) = first
+                            results.addView(text("TOP RESULTS", 11f, accent, true), margin(0, 0, 0, 8))
+                            queueTracks.add(track)
+                            results.addView(trackResultRow(track.title, track.artist, formatDuration(duration),
+                                "JioSaavn", album, track.artworkUrl) { playQueuedTrack(track) }, margin(0, 0, 0, 12))
+                            added++
+                        }
+                        val exactRows = exact.distinctBy { it.first.title.lowercase() + "|" + it.first.artist.lowercase() }
+                            .filterNot { it.first == first?.first }
+                        if (exactRows.isNotEmpty()) {
+                            results.addView(text("EXACT MATCHES", 11f, accent, true), margin(0, 0, 0, 8))
+                            exactRows.forEach { (track, album, duration) ->
                                 queueTracks.add(track)
                                 results.addView(trackResultRow(track.title, track.artist, formatDuration(duration),
-                                    "JioSaavn", album, track.artworkUrl) { playQueuedTrack(track) }, margin(0, 0, 0, 9))
+                                    "JioSaavn", album, track.artworkUrl) { playQueuedTrack(track) }, margin(0, 0, 0, 8))
+                                added++
+                            }
+                        }
+                        val songs = ordered.filterNot { row ->
+                            row.first == first?.first || exactRows.any { it.first == row.first } ||
+                                exact.any { it.first == row.first }
+                        }
+                        if (songs.isNotEmpty()) {
+                            results.addView(text("SONGS", 11f, accent, true), margin(0, 12, 0, 8))
+                            songs.forEach { (track, album, duration) ->
+                                queueTracks.add(track)
+                                results.addView(trackResultRow(track.title, track.artist, formatDuration(duration),
+                                    "JioSaavn", album, track.artworkUrl) { playQueuedTrack(track) }, margin(0, 0, 0, 8))
                                 added++
                             }
                         }
