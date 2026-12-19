@@ -2028,6 +2028,29 @@ class MainActivity : Activity() {
                                 added++
                             }
                         }
+                    } else if (normalizedFilter == "ArtistDetail") {
+                        val artistTracks = parsedTracks.filter { (track, _, _) ->
+                            track.artist.contains(term, ignoreCase = true)
+                        }.ifEmpty { parsedTracks }
+                        results.addView(text("ALBUMS & RELEASES", 11f, accent, true), margin(0, 0, 0, 9))
+                        artistTracks.map { it.second to it.first.artist }
+                            .filter { it.first.isNotBlank() }
+                            .distinctBy { it.first.trim().lowercase() }
+                            .forEach { (album, albumArtist) ->
+                                results.addView(infoPanel("▣  $album", "Album • $albumArtist • Tap to explore").apply {
+                                    setOnClickListener { openDetailPage("ALBUM", album, albumArtist) }
+                                }, margin(0, 0, 0, 8))
+                                added++
+                            }
+                        results.addView(text("SONGS", 11f, accent, true), margin(0, 14, 0, 8))
+                        artistTracks.distinctBy { it.first.title.lowercase() + "|" + it.first.artist.lowercase() }
+                            .forEach { (track, album, duration) ->
+                                queueTracks.add(track)
+                                results.addView(trackResultRow(track.title, track.artist, formatDuration(duration),
+                                    "JioSaavn", album, track.artworkUrl) { playQueuedTrack(track) },
+                                    margin(0, 0, 0, 8))
+                                added++
+                            }
                     } else {
                         val ordered = parsedTracks.sortedBy { (track, _, _) ->
                             when {
@@ -4537,7 +4560,8 @@ class MainActivity : Activity() {
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(results)
         val query = if (detailKind == "ALBUM") "$detailName $detailArtist" else detailName
-        searchCatalog(query, results)
+        // Artist pages show releases first, followed by playable songs.
+        searchCatalog(query, results, if (detailKind == "ARTIST") "ArtistDetail" else "All")
     }
 
     private fun loadOfflineMusic() {
