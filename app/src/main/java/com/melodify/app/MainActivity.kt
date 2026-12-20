@@ -649,24 +649,28 @@ class MainActivity : Activity() {
             Triple("Haryanvi", "Haryanvi songs", 0xFF5B4B2E.toInt()),
             Triple("Bhojpuri", "Bhojpuri hits", 0xFF65402F.toInt()),
             Triple("English", "Top English tracks", 0xFF344A56.toInt())
-        ).forEach { item ->
-            val tile = TextView(this).apply {
-                text = item.first
-                textSize = 14f
-                gravity = Gravity.BOTTOM or Gravity.START
-                setTextColor(Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(15), dp(12), dp(15), dp(14))
+        ).forEachIndexed { index, item ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.BOTTOM
+                setPadding(dp(14), dp(13), dp(14), dp(13))
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(item.third, Color.rgb(15, 15, 16))).apply { cornerRadius = dp(17).toFloat() }
+                    intArrayOf(item.third, Color.rgb(15, 15, 16))).apply { cornerRadius = dp(18).toFloat() }
                 contentDescription = "Explore " + item.first + " music"
+                isClickable = true
+                isFocusable = true
                 setOnClickListener {
                     pendingHomeSearchQuery = item.second
                     searchFilter = "All"
                     render("SEARCH")
                 }
             }
-            discover.addView(tile, LinearLayout.LayoutParams(dp(142), dp(104)).apply {
+            tile.addView(text("GENRE  0${index + 1}", 9f, 0xFFD8C39E.toInt(), true).apply {
+                letterSpacing = 0.16f
+            }, LinearLayout.LayoutParams(-1, -2))
+            tile.addView(text(item.first, 17f, Color.WHITE, true), margin(0, 5, 0, 4))
+            tile.addView(text("Explore mix  →", 11f, 0xFFD0D0D0.toInt(), false))
+            discover.addView(tile, LinearLayout.LayoutParams(dp(150), dp(116)).apply {
                 rightMargin = dp(10)
             })
         }
