@@ -3072,6 +3072,39 @@ class MainActivity : Activity() {
             .putStringSet("playlist_names", names.toSet()).apply()
     }
 
+    private fun showLibraryPlaylistDetail(name: String) {
+        val tracks = collectionTracks(playlistStorageKey(name))
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(8)) }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun playPlaylist(shuffle: Boolean) {
+            if (tracks.isEmpty()) { Toast.makeText(this, "This playlist is empty", Toast.LENGTH_SHORT).show(); return }
+            val ordered = if (shuffle) tracks.shuffled() else tracks
+            queueTracks.clear(); queueTracks.addAll(ordered); shuffleEnabled = shuffle; playQueuedTrack(ordered.first())
+        }
+        actions.addView(actionButton("▶  Play all").apply { setOnClickListener { playPlaylist(false) } }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
+        actions.addView(actionButton("⤨  Shuffle").apply { setOnClickListener { playPlaylist(true) } }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        panel.addView(actions)
+        panel.addView(text(tracks.size.toString() + " songs  •  Long-press a song to remove it", 11f, Color.LTGRAY, false), margin(0, 10, 0, 10))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (tracks.isEmpty()) panel.addView(infoPanel("This playlist is empty", "Add songs from Now Playing using Add to playlist."), margin(0, 8, 0, 8))
+        tracks.forEach { track ->
+            val row = trackResultRow(track.title, track.artist, "", track.source, "", track.artworkUrl) { queueTracks.clear(); queueTracks.addAll(tracks); playQueuedTrack(track) }
+            row.setOnLongClickListener {
+                android.app.AlertDialog.Builder(this).setTitle("Remove song?").setMessage("Remove " + track.title + " from " + name + "?").setNegativeButton("Cancel", null).setPositiveButton("Remove") { _, _ ->
+                    val updated = collectionTracks(playlistStorageKey(name)).filterNot { it.streamUrl == track.streamUrl }
+                    saveCollection(playlistStorageKey(name), updated)
+                    Toast.makeText(this, "Removed from " + name, Toast.LENGTH_SHORT).show()
+                    showLibraryPlaylistDetail(name)
+                }.show(); true
+            }
+            list.addView(row, margin(0, 0, 0, 7))
+        }
+        val scroll = android.widget.ScrollView(this).apply { isFillViewport = true; addView(list) }
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(390)))
+        val dialog = android.app.AlertDialog.Builder(this).setTitle(name).setView(panel).setNegativeButton("Close", null).create()
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
+    }
     private fun showLibraryPlaylistActions(name: String, tracks: List<Track>) {
         val actions = arrayOf("Play all", "Shuffle", "Rename playlist", "Delete playlist")
         android.app.AlertDialog.Builder(this).setTitle(name).setItems(actions) { _, which ->
@@ -3284,13 +3317,7 @@ class MainActivity : Activity() {
                             minimumHeight = dp(72)
                             setPadding(dp(12), dp(11), dp(14), dp(11))
                             background = rounded(surface, 15)
-                            setOnClickListener {
-                                if (tracks.isNotEmpty()) {
-                                    queueTracks.clear()
-                                    queueTracks.addAll(tracks)
-                                    playQueuedTrack(tracks.first())
-                                } else Toast.makeText(this@MainActivity, "This playlist is empty", Toast.LENGTH_SHORT).show()
-                            }
+                            setOnClickListener { showLibraryPlaylistDetail(name) }
                             setOnLongClickListener {
                                 showLibraryPlaylistActions(name, tracks)
                                 true
