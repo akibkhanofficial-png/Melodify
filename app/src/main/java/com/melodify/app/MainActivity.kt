@@ -445,6 +445,9 @@ class MainActivity : Activity() {
         val gold = Color.rgb(220, 184, 112)
         val ivory = Color.rgb(245, 245, 245)
         val playing = hasMiniPlayerContent() && exoPlayer?.currentMediaItem != null
+        // Keep the Home hero proportional: a compact discovery canvas when idle,
+        // with a little more room when it is showing the active track.
+        val homeHeroHeight = if (playing) 320 else 260
 
         // Compact Mochy-inspired top bar: app mark on the left, profile shortcut on the right.
         val topBar = LinearLayout(this).apply {
@@ -454,12 +457,12 @@ class MainActivity : Activity() {
         }
         val brandMark = TextView(this).apply {
             contentDescription = "Melodify home"
-            text = "▷"
+            text = "M"
             isClickable = true
             isFocusable = true
             minimumWidth = dp(48)
             minimumHeight = dp(48)
-            textSize = 38f
+            textSize = 27f
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -507,7 +510,7 @@ class MainActivity : Activity() {
         val hero = android.widget.FrameLayout(this).apply {
             background = rounded(Color.rgb(8, 8, 9), 22)
             clipToOutline = true
-            minimumHeight = dp(385)
+            minimumHeight = dp(homeHeroHeight)
         }
         if (playing && !currentArtworkUrl.isNullOrBlank()) {
             val artworkBackdrop = ImageView(this).apply {
@@ -577,8 +580,8 @@ class MainActivity : Activity() {
             heroText.addView(exploreButton, LinearLayout.LayoutParams(dp(166), dp(48)))
         }
         hero.addView(heroText, android.widget.FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM))
-        content.addView(hero, LinearLayout.LayoutParams(-1, dp(385)).apply {
-            bottomMargin = dp(24)
+        content.addView(hero, LinearLayout.LayoutParams(-1, dp(homeHeroHeight)).apply {
+            bottomMargin = dp(20)
         })
 
         val sectionHeader = LinearLayout(this).apply {
