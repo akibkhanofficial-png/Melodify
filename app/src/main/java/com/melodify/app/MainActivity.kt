@@ -1643,6 +1643,16 @@ class MainActivity : Activity() {
         content.addView(actionButton("＋  Add to playlist").apply {
             setOnClickListener { showAddToPlaylistDialog(playingTrack) }
         }, margin(0, 4, 0, 8))
+        if (playingTrack.artist.isNotBlank() && !playingTrack.artist.equals("Unknown artist", ignoreCase = true)) {
+            content.addView(actionButton("⌕  More by ${playingTrack.artist}").apply {
+                contentDescription = "Search for more songs by ${playingTrack.artist}"
+                setOnClickListener {
+                    pendingHomeSearchQuery = playingTrack.artist
+                    searchFilter = "All"
+                    render("SEARCH")
+                }
+            }, margin(0, 4, 0, 8))
+        }
         content.addView(actionButton("☷  View Up Next  •  ${activeQueueTracks.size}").apply {
             setOnClickListener { showUpNextQueue() }
         }, margin(0, 4, 0, 8))
