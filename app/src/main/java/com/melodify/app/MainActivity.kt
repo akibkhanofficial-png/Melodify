@@ -4813,25 +4813,45 @@ class MainActivity : Activity() {
         val request = ++lyricsRequestId
         Thread {
             val lyrics = runCatching {
-                val encodedTitle = URLEncoder.encode(title.trim(), "UTF-8")
-                val encodedArtist = URLEncoder.encode(artist.trim(), "UTF-8")
-                val endpoint = "https://lrclib.net/api/get?track_name=$encodedTitle&artist_name=$encodedArtist"
-                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 9000
-                    readTimeout = 9000
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", "Melodify Android Music Player")
-                    setRequestProperty("Accept", "application/json")
+                fun fetchJson(endpoint: String): String? {
+                    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 9000
+                        readTimeout = 9000
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", "Melodify Android Music Player")
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    return try {
+                        if (connection.responseCode !in 200..299) null
+                        else connection.inputStream.bufferedReader().use { it.readText() }
+                    } finally {
+                        connection.disconnect()
+                    }
                 }
-                try {
-                    val status = connection.responseCode
-                    if (status !in 200..299) return@runCatching null
-                    val response = connection.inputStream.bufferedReader().use { it.readText() }
-                    val json = JSONObject(response)
+                fun extractLyrics(json: JSONObject): String? =
                     json.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
                         ?: json.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
-                } finally {
-                    connection.disconnect()
+
+                val encodedTitle = URLEncoder.encode(title.trim(), "UTF-8")
+                val encodedArtist = URLEncoder.encode(artist.trim(), "UTF-8")
+                val exactUrl = "https://lrclib.net/api/get?track_name=$encodedTitle&artist_name=$encodedArtist"
+                val exactLyrics = fetchJson(exactUrl)?.let { extractLyrics(JSONObject(it)) }
+                if (!exactLyrics.isNullOrBlank()) {
+                    exactLyrics
+                } else {
+                    // Exact metadata lookup can miss tracks with alternate punctuation or credits.
+                    val searchUrl = "https://lrclib.net/api/search?track_name=$encodedTitle&artist_name=$encodedArtist"
+                    val matches = fetchJson(searchUrl)?.let { JSONArray(it) }
+                    matches?.asSequence()
+                        ?.mapNotNull { it as? JSONObject }
+                        ?.sortedByDescending { candidate ->
+                            val candidateTitle = candidate.optString("trackName").trim()
+                            val candidateArtist = candidate.optString("artistName").trim()
+                            (if (candidateTitle.equals(title.trim(), ignoreCase = true)) 2 else 0) +
+                                (if (candidateArtist.equals(artist.trim(), ignoreCase = true)) 1 else 0)
+                        }
+                        ?.mapNotNull { extractLyrics(it) }
+                        ?.firstOrNull()
                 }
             }.getOrNull()
             runOnUiThread {
@@ -4840,9 +4860,9 @@ class MainActivity : Activity() {
                 if (lyrics.isNullOrBlank()) {
                     target.addView(text("Lyrics not found for this track.", 13f, muted, false), margin(0, 8, 0, 0))
                 } else {
-                    val lines = lyrics.lines().map { it.replace(Regex("^\\[[0-9:.]+]"), "").trim() }.filter { it.isNotBlank() }
+                    val lines = lyrics.lines().map { it.replace(Regex("^\\\\[[0-9:.]+]"), "").trim() }.filter { it.isNotBlank() }
                     val lyricsText = TextView(this).apply {
-                        text = lines.joinToString("\n")
+                        text = lines.joinToString("\\n")
                         textSize = 14f
                         setTextColor(if (lightTheme) Color.DKGRAY else Color.WHITE)
                         setLineSpacing(dp(5).toFloat(), 1f)
