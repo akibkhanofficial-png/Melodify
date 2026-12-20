@@ -4842,16 +4842,20 @@ class MainActivity : Activity() {
                     // Exact metadata lookup can miss tracks with alternate punctuation or credits.
                     val searchUrl = "https://lrclib.net/api/search?track_name=$encodedTitle&artist_name=$encodedArtist"
                     val matches = fetchJson(searchUrl)?.let { JSONArray(it) }
-                    matches?.asSequence()
-                        ?.mapNotNull { it as? JSONObject }
-                        ?.sortedByDescending { candidate ->
+                    val candidates = mutableListOf<JSONObject>()
+                    if (matches != null) {
+                        for (index in 0 until matches.length()) {
+                            matches.optJSONObject(index)?.let { candidates.add(it) }
+                        }
+                    }
+                    candidates
+                        .sortedByDescending { candidate ->
                             val candidateTitle = candidate.optString("trackName").trim()
                             val candidateArtist = candidate.optString("artistName").trim()
                             (if (candidateTitle.equals(title.trim(), ignoreCase = true)) 2 else 0) +
                                 (if (candidateArtist.equals(artist.trim(), ignoreCase = true)) 1 else 0)
                         }
-                        ?.mapNotNull { extractLyrics(it) }
-                        ?.firstOrNull()
+                        .firstNotNullOfOrNull { candidate -> extractLyrics(candidate) }
                 }
             }.getOrNull()
             runOnUiThread {
