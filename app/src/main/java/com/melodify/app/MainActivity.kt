@@ -2195,7 +2195,11 @@ class MainActivity : Activity() {
                         }
                     }
                     if (added == 0) results.addView(infoPanel("No JioSaavn matches",
-                        "Trying the English and independent music catalogue below."), margin(0, 0, 0, 10))
+                        "Trying the English and independent music catalogue below. Tap to retry this search.").apply {
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener { searchCatalog(term, results, filter) }
+                    }, margin(0, 0, 0, 10))
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -2278,7 +2282,11 @@ class MainActivity : Activity() {
                             margin(0, 8, 0, 4))
                         if (queueTracks.isEmpty()) {
                             results.addView(infoPanel("Music sources unavailable",
-                                "Check your internet and try again."))
+                                "Check your internet and tap here to retry.").apply {
+                                isClickable = true
+                                isFocusable = true
+                                setOnClickListener { searchCatalog(term, results, filter) }
+                            })
                         }
                     }
                 }
