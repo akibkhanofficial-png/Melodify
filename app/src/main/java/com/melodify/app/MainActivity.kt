@@ -1664,7 +1664,7 @@ class MainActivity : Activity() {
             lyricsBox.addView(text("LYRICS", 11f, accent, true))
             lyricsBox.addView(text("Loading lyrics…", 13f, muted, false).apply { tag = "lyrics_placeholder" }, margin(0, 8, 0, 0))
             content.addView(lyricsBox, margin(0, 10, 0, 0))
-            if (lyricsServiceEnabled) loadLyrics(currentTrackTitle.substringBefore(" — "), currentTrackTitle.substringAfter(" — ", "" ), lyricsBox)
+            if (lyricsServiceEnabled) loadLyrics(playingTrack.title, playingTrack.artist, lyricsBox)
             else lyricsBox.addView(text("Lyrics service is disabled. Enable LRCLIB in Settings → Integrations.", 13f, muted, false), margin(0, 8, 0, 0))
         }
 
@@ -4813,18 +4813,26 @@ class MainActivity : Activity() {
         val request = ++lyricsRequestId
         Thread {
             val lyrics = runCatching {
-                val encodedTitle = URLEncoder.encode(title, "UTF-8")
-                val encodedArtist = URLEncoder.encode(artist, "UTF-8")
+                val encodedTitle = URLEncoder.encode(title.trim(), "UTF-8")
+                val encodedArtist = URLEncoder.encode(artist.trim(), "UTF-8")
                 val endpoint = "https://lrclib.net/api/get?track_name=$encodedTitle&artist_name=$encodedArtist"
-                val connection = URL(endpoint).openConnection() as HttpURLConnection
-                connection.connectTimeout = 9000
-                connection.readTimeout = 9000
-                connection.setRequestProperty("User-Agent", "Melodify Android Music Player")
-                val response = connection.inputStream.bufferedReader().use { it.readText() }
-                connection.disconnect()
-                val json = JSONObject(response)
-                json.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
-                    ?: json.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 9000
+                    readTimeout = 9000
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "Melodify Android Music Player")
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    val status = connection.responseCode
+                    if (status !in 200..299) return@runCatching null
+                    val response = connection.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(response)
+                    json.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
+                        ?: json.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+                } finally {
+                    connection.disconnect()
+                }
             }.getOrNull()
             runOnUiThread {
                 if (request != lyricsRequestId || !target.isAttachedToWindow) return@runOnUiThread
