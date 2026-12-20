@@ -712,12 +712,21 @@ class MainActivity : Activity() {
             setOnClickListener { showSpeedDialGrid() }
         }
         val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        copy.addView(text("SUMMON SPEED DIAL", 10f, gold, true).apply { letterSpacing = 0.14f })
-        copy.addView(text("Your music, one tap away", 16f, Color.WHITE, true), margin(0, 5, 0, 4))
-        copy.addView(text("Tap to open your quick music grid", 11f, Color.rgb(185, 177, 160), false))
+        val dialTracks = speedDialTracks()
+        copy.addView(text("SPEED DIAL", 10f, gold, true).apply { letterSpacing = 0.16f })
+        copy.addView(text("Quick picks for you", 16f, Color.WHITE, true), margin(0, 5, 0, 4))
+        val dialHint = if (dialTracks.isEmpty()) {
+            "Play or save music to build your dial"
+        } else {
+            "${dialTracks.size} tracks ready • Tap to open"
+        }
+        copy.addView(text(dialHint, 11f, Color.rgb(185, 177, 160), false).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
         card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
         val collage = android.widget.FrameLayout(this).apply { contentDescription = "Speed Dial album artwork collage" }
-        val covers = speedDialTracks().take(3)
+        val covers = dialTracks.take(3)
         listOf(0 to -dp(9), 1 to 0, 2 to dp(9)).forEach { (index, offset) ->
             val cover = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -730,7 +739,7 @@ class MainActivity : Activity() {
             collage.addView(cover, android.widget.FrameLayout.LayoutParams(dp(48), dp(58), Gravity.CENTER).apply { leftMargin = offset })
         }
         card.addView(collage, LinearLayout.LayoutParams(dp(112), dp(66)))
-        card.contentDescription = "Summon Speed Dial. Open quick music shortcuts."
+        card.contentDescription = "Speed Dial. ${dialTracks.size} quick music picks. Open quick music shortcuts."
         return card
     }
 
