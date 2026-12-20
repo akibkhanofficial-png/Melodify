@@ -3086,6 +3086,7 @@ class MainActivity : Activity() {
         panel.addView(actions)
         panel.addView(text(tracks.size.toString() + " songs  •  Long-press a song to remove it", 11f, Color.LTGRAY, false), margin(0, 10, 0, 10))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var detailDialog: android.app.AlertDialog? = null
         if (tracks.isEmpty()) panel.addView(infoPanel("This playlist is empty", "Add songs from Now Playing using Add to playlist."), margin(0, 8, 0, 8))
         tracks.forEach { track ->
             val row = trackResultRow(track.title, track.artist, "", track.source, "", track.artworkUrl) { queueTracks.clear(); queueTracks.addAll(tracks); playQueuedTrack(track) }
@@ -3094,6 +3095,7 @@ class MainActivity : Activity() {
                     val updated = collectionTracks(playlistStorageKey(name)).filterNot { it.streamUrl == track.streamUrl }
                     saveCollection(playlistStorageKey(name), updated)
                     Toast.makeText(this, "Removed from " + name, Toast.LENGTH_SHORT).show()
+                    detailDialog?.dismiss()
                     showLibraryPlaylistDetail(name)
                 }.show(); true
             }
@@ -3101,9 +3103,9 @@ class MainActivity : Activity() {
         }
         val scroll = android.widget.ScrollView(this).apply { isFillViewport = true; addView(list) }
         panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(390)))
-        val dialog = android.app.AlertDialog.Builder(this).setTitle(name).setView(panel).setNegativeButton("Close", null).create()
-        dialog.show()
-        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
+        detailDialog = android.app.AlertDialog.Builder(this).setTitle(name).setView(panel).setNegativeButton("Close", null).create()
+        detailDialog?.show()
+        detailDialog?.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
     }
     private fun showLibraryPlaylistActions(name: String, tracks: List<Track>) {
         val actions = arrayOf("Play all", "Shuffle", "Rename playlist", "Delete playlist")
