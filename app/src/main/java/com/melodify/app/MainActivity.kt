@@ -162,7 +162,7 @@ class MainActivity : Activity() {
     private var showLyrics = true
     private var keepScreenAwake = false
     private var openNowPlayingOnLaunch = false
-    private var searchFilter = "All"
+    private var searchFilter = "All Music"
     private var librarySectionIndex = 0
     private var catalogSearchRequestId = 0
     private var customEqLevels = intArrayOf(0, 0, 0, 0, 0)
@@ -1775,7 +1775,7 @@ class MainActivity : Activity() {
         }
 
         val searchTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("All", "Music", "Artist", "Video", "Album", "Playlist", "Featured").forEach { tab ->
+        listOf("All Music", "Artist", "Video", "Album", "Playlist", "Featured").forEach { tab ->
             val chip = TextView(this).apply {
                 text = tab
                 textSize = 12f
