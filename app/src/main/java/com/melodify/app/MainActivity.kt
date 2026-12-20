@@ -3072,6 +3072,25 @@ class MainActivity : Activity() {
             .putStringSet("playlist_names", names.toSet()).apply()
     }
 
+    private fun showLibraryPlaylistActions(name: String, tracks: List<Track>) {
+        val actions = arrayOf("Play all", "Shuffle", "Rename playlist", "Delete playlist")
+        android.app.AlertDialog.Builder(this).setTitle(name).setItems(actions) { _, which ->
+            when (which) {
+                0 -> if (tracks.isNotEmpty()) { queueTracks.clear(); queueTracks.addAll(tracks); shuffleEnabled = false; playQueuedTrack(tracks.first()) } else Toast.makeText(this, "This playlist is empty", Toast.LENGTH_SHORT).show()
+                1 -> if (tracks.isNotEmpty()) { queueTracks.clear(); queueTracks.addAll(tracks.shuffled()); shuffleEnabled = true; playQueuedTrack(queueTracks.first()) } else Toast.makeText(this, "This playlist is empty", Toast.LENGTH_SHORT).show()
+                2 -> {
+                    val field = EditText(this).apply { setText(name); setSingleLine(true); setPadding(dp(16), dp(10), dp(16), dp(10)) }
+                    android.app.AlertDialog.Builder(this).setTitle("Rename playlist").setView(field).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
+                        val newName = field.text.toString().trim()
+                        if (newName.isBlank()) Toast.makeText(this, "Enter a playlist name", Toast.LENGTH_SHORT).show()
+                        else if (newName != name && getPlaylistNames().any { it.equals(newName, ignoreCase = true) }) Toast.makeText(this, "Playlist already exists", Toast.LENGTH_SHORT).show()
+                        else if (newName != name) { saveCollection(playlistStorageKey(newName), tracks); deletePlaylist(name); savePlaylistNames(getPlaylistNames() + newName); if (currentTab == "LIBRARY") render("LIBRARY"); Toast.makeText(this, "Playlist renamed", Toast.LENGTH_SHORT).show() }
+                    }.show()
+                }
+                3 -> android.app.AlertDialog.Builder(this).setTitle("Delete " + name + "?").setMessage("This removes the playlist from your library.").setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ -> deletePlaylist(name); if (currentTab == "LIBRARY") render("LIBRARY"); Toast.makeText(this, "Playlist deleted", Toast.LENGTH_SHORT).show() }.show()
+            }
+        }.setNegativeButton("Cancel", null).show()
+    }
     private fun deletePlaylist(name: String) {
         val prefs = getSharedPreferences("melodify_library", MODE_PRIVATE)
         val names = getPlaylistNames().filterNot { it.equals(name, ignoreCase = true) }
@@ -3271,6 +3290,10 @@ class MainActivity : Activity() {
                                     queueTracks.addAll(tracks)
                                     playQueuedTrack(tracks.first())
                                 } else Toast.makeText(this@MainActivity, "This playlist is empty", Toast.LENGTH_SHORT).show()
+                            }
+                            setOnLongClickListener {
+                                showLibraryPlaylistActions(name, tracks)
+                                true
                             }
                         }
                         val cover = TextView(this).apply {
