@@ -3325,9 +3325,32 @@ class MainActivity : Activity() {
                                 true
                             }
                         }
-                        val cover = TextView(this).apply {
-                            text = "♫"; textSize = 25f; gravity = Gravity.CENTER
-                            setTextColor(primary); background = rounded(Color.rgb(43, 43, 49), 12)
+                        val cover = android.widget.FrameLayout(this).apply {
+                            background = rounded(Color.rgb(43, 43, 49), 12)
+                            clipToOutline = true
+                            contentDescription = "Artwork collage for playlist $name"
+                        }
+                        val playlistCovers = tracks.mapNotNull { it.artworkUrl?.takeIf(String::isNotBlank) }.distinct().take(3)
+                        if (playlistCovers.isEmpty()) {
+                            cover.addView(TextView(this).apply {
+                                text = "♫"; textSize = 25f; gravity = Gravity.CENTER
+                                setTextColor(primary)
+                            }, android.widget.FrameLayout.LayoutParams(-1, -1))
+                        } else {
+                            playlistCovers.forEachIndexed { coverIndex, artworkUrl ->
+                                val image = ImageView(this).apply {
+                                    scaleType = ImageView.ScaleType.CENTER_CROP
+                                    clipToOutline = true
+                                    rotation = when (coverIndex) { 0 -> -9f; 1 -> 0f; else -> 9f }
+                                    loadArtwork(artworkUrl, this)
+                                    contentDescription = "Playlist song artwork ${coverIndex + 1}"
+                                }
+                                val coverSize = if (playlistCovers.size == 1) 52 else 39
+                                val params = android.widget.FrameLayout.LayoutParams(dp(coverSize), dp(coverSize), Gravity.CENTER).apply {
+                                    leftMargin = when (coverIndex) { 0 -> -dp(10); 1 -> 0; else -> dp(10) }
+                                }
+                                cover.addView(image, params)
+                            }
                         }
                         row.addView(cover, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(12) })
                         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
