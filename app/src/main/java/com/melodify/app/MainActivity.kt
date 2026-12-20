@@ -2025,7 +2025,9 @@ class MainActivity : Activity() {
                         (0 until primary.length()).mapNotNull { primary.optJSONObject(it)?.optString("name") }
                             .filter { !it.isNullOrBlank() }.joinToString(", ")
                     } else htmlUnescape(more.optString("singers", "Artist unavailable"))
-                    val album = htmlUnescape(more.optString("album", ""))
+                    val albumRaw = more.optString("album").takeIf { it.isNotBlank() && it != "null" }
+                        ?: item.optString("album", "")
+                    val album = htmlUnescape(albumRaw)
                     val duration = more.optString("duration", "0").toIntOrNull() ?: 0
                     val decryptedUrl = decryptSaavnUrl(encrypted) ?: continue
                     val has320 = more.optString("320kbps").equals("true", ignoreCase = true)
@@ -2286,7 +2288,11 @@ class MainActivity : Activity() {
         }
         cover.contentDescription = "Album artwork for $title by $artist"
         cover.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        row.contentDescription = "$title by $artist, $duration, from $source. Activate to play."
+        row.contentDescription = buildString {
+            append("$title by $artist, $duration, from $source")
+            if (album.isNotBlank()) append(", album $album")
+            append(". Activate to play.")
+        }
         row.isFocusable = true
         row.isClickable = true
         row.minimumHeight = dp(80)
@@ -2303,13 +2309,15 @@ class MainActivity : Activity() {
             minHeight = dp(36)
             setOnClickListener { openDetailPage("ARTIST", artist) }
         }, margin(0, 5, 0, 0))
-        if (album.isNotBlank()) details.addView(text("Album: $album", 10f, accent, false).apply {
-            contentDescription = "View album $album by $artist"
+        if (album.isNotBlank()) details.addView(text("ALBUM  •  $album", 11f, accent, true).apply {
+            contentDescription = "Open album $album by $artist"
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
             isClickable = true
             isFocusable = true
-            minHeight = dp(36)
+            minHeight = dp(32)
             setOnClickListener { openDetailPage("ALBUM", album, artist) }
-        }, margin(0, 3, 0, 0))
+        }, margin(0, 4, 0, 0))
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         val play = Button(this).apply {
             text = "▶"
