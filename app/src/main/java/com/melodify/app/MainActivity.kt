@@ -3264,7 +3264,7 @@ class MainActivity : Activity() {
                         val shuffled = tracks.shuffled()
                         queueTracks.clear()
                         queueTracks.addAll(shuffled)
-                        shuffleEnabled = false
+                        shuffleEnabled = true
                         playQueuedTrack(shuffled.first())
                     }
                 }, LinearLayout.LayoutParams(0, dp(48), 1f))
