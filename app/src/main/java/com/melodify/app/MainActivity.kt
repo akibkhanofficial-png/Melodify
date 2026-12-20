@@ -2058,42 +2058,42 @@ class MainActivity : Activity() {
                     val seenAlbums = mutableSetOf<String>()
                     var added = 0
                     if (normalizedFilter == "Artists") {
+                        val artistEntries = parsedTracks.distinctBy { it.first.artist.trim().lowercase() }
+                            .filter { it.first.artist.isNotBlank() }
                         results.addView(text("TOP RESULTS", 11f, accent, true), margin(0, 0, 0, 9))
-                        parsedTracks.firstOrNull()?.let { (track, _, _) ->
-                            results.addView(infoPanel("♫  " + track.artist, "Artist • Tap to explore songs").apply {
-                                setOnClickListener { openDetailPage("ARTIST", track.artist) }
+                        artistEntries.firstOrNull()?.let { (track, _, _) ->
+                            results.addView(catalogEntityRow(track.artist, "ARTIST  •  Explore songs and releases",
+                                track.artworkUrl, "♫") {
+                                openDetailPage("ARTIST", track.artist)
                             }, margin(0, 0, 0, 10))
-                            seenArtists.add(track.artist.lowercase())
                             added++
                         }
                         results.addView(text("ARTISTS", 11f, accent, true), margin(0, 0, 0, 8))
-                        parsedTracks.forEach { (track, _, _) ->
-                            if (seenArtists.add(track.artist.lowercase())) {
-                                results.addView(infoPanel("♫  " + track.artist, "Artist • Tap to explore songs").apply {
-                                    setOnClickListener { openDetailPage("ARTIST", track.artist) }
-                                }, margin(0, 0, 0, 8))
-                                added++
-                            }
+                        artistEntries.drop(1).forEach { (track, _, _) ->
+                            results.addView(catalogEntityRow(track.artist, "Artist • Open artist page",
+                                track.artworkUrl, "♫") {
+                                openDetailPage("ARTIST", track.artist)
+                            }, margin(0, 0, 0, 8))
+                            added++
                         }
                     } else if (normalizedFilter == "Albums") {
+                        val albumEntries = parsedTracks.filter { it.second.isNotBlank() }
+                            .distinctBy { it.second.trim().lowercase() }
                         results.addView(text("TOP RESULTS", 11f, accent, true), margin(0, 0, 0, 9))
-                        parsedTracks.firstOrNull()?.let { (track, album, _) ->
-                            if (album.isNotBlank()) {
-                                results.addView(infoPanel("▣  " + album, "Album by " + track.artist + " • Tap to explore").apply {
-                                    setOnClickListener { openDetailPage("ALBUM", album, track.artist) }
-                                }, margin(0, 0, 0, 10))
-                                seenAlbums.add(album.lowercase())
-                                added++
-                            }
+                        albumEntries.firstOrNull()?.let { (track, album, _) ->
+                            results.addView(catalogEntityRow(album, "ALBUM  •  " + track.artist,
+                                track.artworkUrl, "▣") {
+                                openDetailPage("ALBUM", album, track.artist)
+                            }, margin(0, 0, 0, 10))
+                            added++
                         }
                         results.addView(text("ALBUMS", 11f, accent, true), margin(0, 0, 0, 8))
-                        parsedTracks.forEach { (track, album, _) ->
-                            if (album.isNotBlank() && seenAlbums.add(album.lowercase())) {
-                                results.addView(infoPanel("▣  " + album, "Album by " + track.artist + " • Tap to explore").apply {
-                                    setOnClickListener { openDetailPage("ALBUM", album, track.artist) }
-                                }, margin(0, 0, 0, 8))
-                                added++
-                            }
+                        albumEntries.drop(1).forEach { (track, album, _) ->
+                            results.addView(catalogEntityRow(album, "Album • " + track.artist + " • Open album",
+                                track.artworkUrl, "▣") {
+                                openDetailPage("ALBUM", album, track.artist)
+                            }, margin(0, 0, 0, 8))
+                            added++
                         }
                     } else if (normalizedFilter == "ArtistDetail") {
                         val artistTracks = parsedTracks.filter { (track, _, _) ->
@@ -5143,6 +5143,47 @@ class MainActivity : Activity() {
         setPadding(dp(14), dp(16), dp(10), dp(12))
         addView(text(title, 15f, Color.WHITE, true))
         addView(text(subtitle, 11f, muted, false), margin(0, 8, 0, 0))
+    }
+
+    private fun catalogEntityRow(title: String, subtitle: String, artworkUrl: String?, symbol: String, onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(panel, 15)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minimumHeight = dp(76)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        val cover = FrameLayout(this).apply {
+            background = roundedGradient()
+            clipToOutline = true
+        }
+        val image = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            artworkUrl?.let { loadArtwork(it, this) }
+        }
+        cover.addView(image, FrameLayout.LayoutParams(-1, -1))
+        if (artworkUrl.isNullOrBlank()) {
+            cover.addView(text(symbol, 25f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+            }, FrameLayout.LayoutParams(-1, -1))
+        }
+        row.addView(cover, LinearLayout.LayoutParams(dp(56), dp(56)).apply { rightMargin = dp(12) })
+        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        details.addView(text(title, 15f, Color.WHITE, true).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        details.addView(text(subtitle, 11f, muted, false).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, margin(0, 5, 0, 0))
+        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(text("›", 27f, accent, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(28), dp(48)))
+        row.contentDescription = "$title. $subtitle. Open."
+        return row
     }
 
     private fun infoPanel(title: String, subtitle: String): View = LinearLayout(this).apply {
