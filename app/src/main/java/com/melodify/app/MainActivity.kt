@@ -3150,6 +3150,31 @@ class MainActivity : Activity() {
         }
         content.addView(libraryHeading, margin(0, 0, 0, 5))
         animateTrackChange(libraryHeading)
+        val overview = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        listOf(
+            Triple("PLAYLISTS", playlists.size, "Your collections"),
+            Triple("LIKED", favourites.size, "Favourite songs"),
+            Triple("RECENT", recent.size, "Recently played"),
+            Triple("OFFLINE", offline.size, "On this phone")
+        ).forEachIndexed { index, item ->
+            val stat = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(11), dp(8), dp(10))
+                background = rounded(Color.rgb(25, 25, 29), 13)
+                contentDescription = item.first + ": " + item.second + ", " + item.third
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            }
+            stat.addView(text(item.second.toString(), 19f, primary, true))
+            stat.addView(text(item.first, 9f, secondary, true), margin(0, 3, 0, 0))
+            overview.addView(stat, LinearLayout.LayoutParams(0, dp(62), 1f).apply {
+                if (index < 3) marginEnd = dp(7)
+            })
+        }
+        content.addView(overview, margin(0, 0, 0, 16))
         content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false).apply {
             contentDescription = "Your library: playlists, favourites and listening history"
         }, margin(0, 0, 0, 18))
