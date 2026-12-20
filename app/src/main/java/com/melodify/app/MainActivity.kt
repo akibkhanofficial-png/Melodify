@@ -1998,7 +1998,7 @@ class MainActivity : Activity() {
         val normalizedFilter = when (filter) {
             "Artist" -> "Artists"
             "Album" -> "Albums"
-            "Music" -> "All"
+            "Music", "All Music" -> "All"
             else -> filter
         }
         if (!jioSaavnEnabled) {
