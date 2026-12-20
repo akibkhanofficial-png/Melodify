@@ -2137,22 +2137,28 @@ class MainActivity : Activity() {
                         // Rank song titles ahead of artist/album matches. A query that
                         // exactly matches an artist must not incorrectly promote an unrelated
                         // track as the exact song result.
-                        val normalizedTerm = term.trim()
+                        fun normalizeMatch(value: String): String =
+                            value.lowercase(java.util.Locale.ROOT)
+                                .replace(Regex("[^\\p{L}\\p{N}]"), "")
+                        val normalizedTerm = normalizeMatch(term)
                         val ordered = parsedTracks.sortedBy { (track, album, _) ->
+                            val titleKey = normalizeMatch(track.title)
+                            val artistKey = normalizeMatch(track.artist)
+                            val albumKey = normalizeMatch(album)
                             when {
-                                track.title.trim().equals(normalizedTerm, ignoreCase = true) -> 0
-                                track.title.trim().startsWith(normalizedTerm, ignoreCase = true) -> 1
-                                track.title.contains(normalizedTerm, ignoreCase = true) -> 2
-                                track.artist.trim().equals(normalizedTerm, ignoreCase = true) -> 3
-                                track.artist.contains(normalizedTerm, ignoreCase = true) -> 4
-                                album.contains(normalizedTerm, ignoreCase = true) -> 5
+                                titleKey == normalizedTerm -> 0
+                                titleKey.startsWith(normalizedTerm) -> 1
+                                titleKey.contains(normalizedTerm) -> 2
+                                artistKey == normalizedTerm -> 3
+                                artistKey.contains(normalizedTerm) -> 4
+                                albumKey.contains(normalizedTerm) -> 5
                                 else -> 6
                             }
                         }
-                        // Exact Matches means exact track-title matches only; artist
-                        // matches remain discoverable below without being mislabeled.
+                        // Ignore punctuation and spacing differences when identifying
+                        // exact song-title matches (e.g. "Don't" vs "Dont").
                         val exact = ordered.filter { (track, _, _) ->
-                            track.title.trim().equals(normalizedTerm, ignoreCase = true)
+                            normalizeMatch(track.title) == normalizedTerm
                         }
                         val first = ordered.firstOrNull()
                         if (first != null) {
