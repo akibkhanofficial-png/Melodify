@@ -612,7 +612,9 @@ class MainActivity : Activity() {
         val recommendationTracks = recommendationPool.take(20)
         if (recommendationTracks.isNotEmpty()) {
             val screenWidthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
-            val cardWidthDp = ((screenWidthDp - 44) / 3).coerceAtLeast(92)
+            // Two larger artwork cards keep recommendations readable on phone screens
+            // while preserving the horizontal swipe interaction for the full list.
+            val cardWidthDp = ((screenWidthDp - 52) / 2).coerceAtLeast(148)
             val cards = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             recommendationTracks.forEach { track ->
                 cards.addView(homeRecommendationCard(track, recommendationTracks, cardWidthDp),
@@ -851,11 +853,11 @@ class MainActivity : Activity() {
             contentDescription = "Album artwork for ${track.title}"
         }
         card.addView(cover, LinearLayout.LayoutParams(-1, dp(cardWidthDp)))
-        card.addView(text(track.title, 12f, Color.WHITE, true).apply {
+        card.addView(text(track.title, 13f, Color.WHITE, true).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-        }, margin(0, 7, 0, 0))
-        card.addView(text(track.artist, 10f, Color.GRAY, false).apply {
+        }, margin(0, 8, 0, 0))
+        card.addView(text(track.artist, 11f, Color.GRAY, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, margin(0, 3, 0, 0))
