@@ -2093,12 +2093,25 @@ class MainActivity : Activity() {
                     val title = htmlUnescape(item.optString("title", "Unknown track"))
                     val artistMap = more.optJSONObject("artistMap")
                     val primary = artistMap?.optJSONArray("primary_artists")
-                    val artist = if (primary != null && primary.length() > 0) {
-                        (0 until primary.length()).mapNotNull { primary.optJSONObject(it)?.optString("name") }
-                            .filter { !it.isNullOrBlank() }.joinToString(", ")
-                    } else htmlUnescape(more.optString("singers", "Artist unavailable"))
-                    val albumRaw = more.optString("album").takeIf { it.isNotBlank() && it != "null" }
-                        ?: item.optString("album", "")
+                    val primaryNames = if (primary != null) {
+                        (0 until primary.length()).mapNotNull { index ->
+                            primary.optJSONObject(index)?.optString("name")?.takeIf { it.isNotBlank() && it != "null" }
+                        }.distinct()
+                    } else emptyList()
+                    val artistFallback = more.optString("singers", "")
+                        .takeIf { it.isNotBlank() && it != "null" }
+                        ?: item.optString("subtitle", "").takeIf { it.isNotBlank() && it != "null" }
+                        ?: "Artist unavailable"
+                    val artist = htmlUnescape(primaryNames.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: artistFallback)
+                    // Saavn responses can expose album as either a plain string or an
+                    // object; normalize both shapes before showing it in search rows.
+                    fun readAlbum(value: Any?): String = when (value) {
+                        is String -> value.takeIf { it.isNotBlank() && it != "null" } ?: ""
+                        is JSONObject -> value.optString("name", value.optString("title", ""))
+                            .takeIf { it.isNotBlank() && it != "null" } ?: ""
+                        else -> ""
+                    }
+                    val albumRaw = readAlbum(more.opt("album")).ifBlank { readAlbum(item.opt("album")) }
                     val album = htmlUnescape(albumRaw)
                     val duration = more.optString("duration", "0").toIntOrNull() ?: 0
                     val decryptedUrl = decryptSaavnUrl(encrypted) ?: continue
