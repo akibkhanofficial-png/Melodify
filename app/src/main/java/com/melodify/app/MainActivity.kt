@@ -1860,12 +1860,7 @@ class MainActivity : Activity() {
                         suggestionPanel.visibility = View.GONE
                         browseViews.forEach { it.visibility = View.GONE }
                         if (tab == "Video" || tab == "Playlist" || tab == "Featured") {
-                            val explanation = when (tab) {
-                                "Video" -> "Video search is not provided by the connected music catalogues yet."
-                                "Playlist" -> "Playlist search is not provided by the connected music catalogues yet."
-                                else -> "Featured catalogue is not available from the connected music sources yet."
-                            }
-                            results.addView(infoPanel("${tab} results", explanation))
+                            searchCatalog(term, results, tab)
                         } else searchCatalog(term, results, when (tab) {
                             "Artist" -> "Artists"
                             "Album" -> "Albums"
@@ -2042,19 +2037,57 @@ class MainActivity : Activity() {
         renderRoyalTouchSearch()
     }
 
+    private fun renderSpecialSearch(filter: String, term: String, results: LinearLayout) {
+        results.removeAllViews()
+        val needle = term.trim().lowercase(java.util.Locale.ROOT)
+        when (filter) {
+            "Playlist" -> {
+                val matches = getPlaylistNames().filter { name ->
+                    name.lowercase(java.util.Locale.ROOT).contains(needle)
+                }
+                results.addView(text("YOUR PLAYLISTS", 11f, accent, true), margin(0, 0, 0, 9))
+                if (matches.isEmpty()) {
+                    results.addView(infoPanel("No matching playlists", "Create a playlist from Now Playing, then search for it here."))
+                    return
+                }
+                matches.forEach { name ->
+                    val count = collectionTracks(playlistStorageKey(name)).size
+                    results.addView(catalogEntityRow(name, "PLAYLIST  •  $count songs", null, "♫") {
+                        showLibraryPlaylistDetail(name)
+                    }, margin(0, 0, 0, 8))
+                }
+            }
+            "Featured" -> {
+                val featured = (collectionTracks("favourites") + collectionTracks("recent"))
+                    .distinctBy { it.streamUrl }
+                    .filter { track ->
+                        track.title.contains(term, true) || track.artist.contains(term, true)
+                    }
+                results.addView(text("FEATURED FOR YOU", 11f, accent, true), margin(0, 0, 0, 9))
+                if (featured.isEmpty()) {
+                    results.addView(infoPanel("Nothing featured yet", "Play or favourite a few songs and matching picks will appear here."))
+                    return
+                }
+                featured.forEach { track ->
+                    queueTracks.add(track)
+                    results.addView(trackResultRow(track.title, track.artist, "", track.source, "", track.artworkUrl) {
+                        playQueuedTrack(track)
+                    }, margin(0, 0, 0, 8))
+                }
+            }
+            else -> {
+                results.addView(infoPanel("Video search", "Video results are not available from the connected music catalogues yet. Use All Music to find the audio track."))
+            }
+        }
+    }
+
     private fun searchCatalog(term: String, results: LinearLayout, filter: String = "All") {
         val requestId = ++catalogSearchRequestId
         queueTracks.clear()
         results.removeAllViews()
         results.addView(text("Searching enabled music sources...", 14f, muted, false))
-        if (filter == "Video" || filter == "Playlist" || filter == "Featured") {
-            val message = when (filter) {
-                "Video" -> "Video search is not supported by the connected music catalogues yet."
-                "Playlist" -> "Playlist search is not supported by the connected music catalogues yet."
-                else -> "Featured results are not supplied by the connected music catalogues yet."
-            }
-            results.removeAllViews()
-            results.addView(infoPanel("$filter results", message))
+        if (filter == "Playlist" || filter == "Featured" || filter == "Video") {
+            renderSpecialSearch(filter, term, results)
             return
         }
         val normalizedFilter = when (filter) {
