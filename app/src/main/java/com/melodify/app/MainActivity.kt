@@ -585,6 +585,62 @@ class MainActivity : Activity() {
             bottomMargin = dp(20)
         })
 
+        // Give listening history its own quick-resume shelf instead of mixing
+        // recently played tracks into the recommendation carousel.
+        val recent = collectionTracks("recent")
+        if (recent.isNotEmpty()) {
+            val recentHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            recentHeader.addView(text("Recently played", 18f, Color.WHITE, true),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            recentHeader.addView(text("YOUR HISTORY", 9f, gold, true).apply {
+                letterSpacing = 0.12f
+            })
+            content.addView(recentHeader, margin(0, 0, 0, 10))
+
+            val recentCards = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            recent.take(10).forEach { track ->
+                val recentCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "Resume ${track.title} by ${track.artist}"
+                    setOnClickListener {
+                        queueTracks.clear()
+                        queueTracks.addAll(recent)
+                        playQueuedTrack(track)
+                    }
+                }
+                val recentCover = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = rounded(Color.rgb(30, 30, 32), 14)
+                    clipToOutline = true
+                    track.artworkUrl?.let { loadArtwork(it, this) }
+                    contentDescription = "Album artwork for ${track.title}"
+                }
+                recentCard.addView(recentCover, LinearLayout.LayoutParams(dp(108), dp(108)))
+                recentCard.addView(text(track.title, 11f, Color.WHITE, true).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, margin(0, 6, 0, 0))
+                recentCard.addView(text(track.artist, 10f, Color.GRAY, false).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, margin(0, 2, 0, 0))
+                recentCards.addView(recentCard, LinearLayout.LayoutParams(dp(108), -2).apply {
+                    rightMargin = dp(12)
+                })
+            }
+            content.addView(android.widget.HorizontalScrollView(this).apply {
+                contentDescription = "Recently played tracks. Swipe horizontally to resume."
+                isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                addView(recentCards)
+            }, margin(0, 0, 0, 22))
+        }
+
         val sectionHeader = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -592,7 +648,6 @@ class MainActivity : Activity() {
         sectionHeader.addView(text("Recommended for you", 21f, Color.WHITE, true), margin(0, 2, 0, 12))
         content.addView(sectionHeader)
 
-        val recent = collectionTracks("recent")
         // Build a real, de-duplicated recommendation pool from the user's available music.
         // Never repeat tracks just to fill the carousel.
         val recommendationPool = mutableListOf<Track>()
