@@ -2212,9 +2212,12 @@ class MainActivity : Activity() {
                                 titleKey.startsWith(normalizedTerm) -> 1
                                 titleKey.contains(normalizedTerm) -> 2
                                 artistKey == normalizedTerm -> 3
-                                artistKey.contains(normalizedTerm) -> 4
-                                albumKey.contains(normalizedTerm) -> 5
-                                else -> 6
+                                artistKey.startsWith(normalizedTerm) -> 4
+                                artistKey.contains(normalizedTerm) -> 5
+                                albumKey == normalizedTerm -> 6
+                                albumKey.startsWith(normalizedTerm) -> 7
+                                albumKey.contains(normalizedTerm) -> 8
+                                else -> 9
                             }
                         }
                         // Ignore punctuation and spacing differences when identifying
