@@ -1831,6 +1831,7 @@ class MainActivity : Activity() {
         }
 
         val searchTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val searchTabChips = mutableListOf<TextView>()
         listOf("All Music", "Artist", "Video", "Album", "Playlist", "Featured").forEach { tab ->
             val chip = TextView(this).apply {
                 text = tab
@@ -1844,6 +1845,14 @@ class MainActivity : Activity() {
                 }
                 setOnClickListener {
                     searchFilter = tab
+                    searchTabChips.forEach { selected ->
+                        val active = selected.text.toString() == searchFilter
+                        selected.setTextColor(if (active) Color.BLACK else primary)
+                        selected.background = GradientDrawable().apply {
+                            cornerRadius = dp(20).toFloat()
+                            setColor(if (active) Color.rgb(235, 235, 239) else surface)
+                        }
+                    }
                     val term = query.text.toString().trim()
                     if (term.isNotBlank()) {
                         results.removeAllViews()
@@ -1851,7 +1860,6 @@ class MainActivity : Activity() {
                         suggestionPanel.visibility = View.GONE
                         browseViews.forEach { it.visibility = View.GONE }
                         if (tab == "Video" || tab == "Playlist" || tab == "Featured") {
-                            results.removeAllViews()
                             val explanation = when (tab) {
                                 "Video" -> "Video search is not provided by the connected music catalogues yet."
                                 "Playlist" -> "Playlist search is not provided by the connected music catalogues yet."
@@ -1864,10 +1872,9 @@ class MainActivity : Activity() {
                             else -> "All"
                         })
                     }
-                    pendingHomeSearchQuery = term
-                    render("SEARCH")
                 }
             }
+            searchTabChips.add(chip)
             searchTabs.addView(chip, LinearLayout.LayoutParams(-2, dp(42)).apply { rightMargin = dp(5) })
         }
         content.addView(android.widget.HorizontalScrollView(this).apply {
@@ -2007,8 +2014,7 @@ class MainActivity : Activity() {
                 }
                 setOnClickListener {
                     query.setText("$language songs")
-                    results.removeAllViews()
-                    searchCatalog("$language songs", results, searchFilter)
+                    runSearch()
                 }
             }
             chip.minHeight = dp(48)
