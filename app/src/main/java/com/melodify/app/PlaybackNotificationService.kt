@@ -133,8 +133,12 @@ class PlaybackNotificationService : Service() {
             }
             ACTION_START, ACTION_UPDATE, null -> {
                 attachPlayerListener()
+                // Publish fresh title/artist/duration/position before the notification
+                // and lock-screen session are displayed for this track.
+                updateMediaSession()
                 startForeground(NOTIFICATION_ID, buildNotification())
                 if (sharedPlayer?.isPlaying == true) scheduleMediaProgress()
+                else timerHandler.removeCallbacks(mediaProgressRunnable)
             }
         }
         return START_STICKY
@@ -192,11 +196,12 @@ class PlaybackNotificationService : Service() {
                 refreshNotification()
             }
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
-                val index = mediaItem?.mediaId?.toIntOrNull()
-                if (index != null) {
-                    // The Activity owns display metadata; refresh after its transition callback.
+                // MainActivity updates shared track metadata on the same player transition.
+                // Defer one main-loop turn so the lock-screen session sees the new title/artwork.
+                timerHandler.post {
+                    updateMediaSession()
                     refreshNotification()
-                } else refreshNotification()
+                }
             }
             override fun onPlaybackStateChanged(playbackState: Int) = refreshNotification()
         }
