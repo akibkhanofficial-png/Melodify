@@ -5296,7 +5296,7 @@ class MainActivity : Activity() {
                         updateSyncedLyricsHighlight(exoPlayer?.currentPosition ?: 0L)
                     } else {
                         val lyricsText = TextView(this).apply {
-                            text = plainLines.joinToString("\\n").ifBlank { lyrics.trim() }
+                            text = plainLines.joinToString("\n").ifBlank { lyrics.trim() }
                             textSize = 14f
                             setTextColor(if (lightTheme) Color.DKGRAY else Color.WHITE)
                             setLineSpacing(dp(5).toFloat(), 1f)
