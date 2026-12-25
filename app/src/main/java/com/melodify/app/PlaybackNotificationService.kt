@@ -320,6 +320,16 @@ class PlaybackNotificationService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Swiping the app task away must not interrupt active music. If playback is
+    // already paused/stopped, remove the foreground notification and shut down.
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (sharedPlayer?.isPlaying != true) {
+            stopForeground(true)
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         timerHandler.removeCallbacks(sleepTimerRunnable)
         timerHandler.removeCallbacks(mediaProgressRunnable)
