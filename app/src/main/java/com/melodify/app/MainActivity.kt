@@ -105,6 +105,8 @@ class MainActivity : Activity() {
     private var playerReturnTab = "HOME"
     private var exoPlayer: ExoPlayer? = null
     private var currentStreamUrl: String? = null
+    private var currentOriginalStreamUrl: String? = null
+    private var fallbackRetryAttempted = false
     private var playbackRequestId = 0
     private var currentArtworkUrl: String? = null
     private var artworkLookupKey: String? = null
@@ -2875,6 +2877,8 @@ class MainActivity : Activity() {
                     val track = activeQueueTracks[index]
                     currentTrackTitle = "${track.title} — ${track.artist}"
                     currentStreamUrl = track.streamUrl
+                    currentOriginalStreamUrl = track.streamUrl
+                    fallbackRetryAttempted = false
                     currentArtworkUrl = track.artworkUrl
                     artworkLookupKey = null
                     PlaybackNotificationService.trackTitle = track.title
@@ -2891,6 +2895,30 @@ class MainActivity : Activity() {
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
+                // Retry once with the original provider URL if the preferred CDN
+                // rendition fails. The one-shot guard prevents an endless retry loop.
+                val player = exoPlayer
+                val fallbackUrl = currentOriginalStreamUrl
+                val activeUrl = currentStreamUrl
+                val activeIndex = player?.currentMediaItemIndex ?: -1
+                if (!fallbackRetryAttempted && player != null &&
+                    !fallbackUrl.isNullOrBlank() && !activeUrl.isNullOrBlank() &&
+                    fallbackUrl != activeUrl && activeIndex >= 0) {
+                    fallbackRetryAttempted = true
+                    currentStreamUrl = fallbackUrl
+                    nowPlayingLabel = "Retrying original audio stream..."
+                    val position = player.currentPosition.coerceAtLeast(0L)
+                    player.replaceMediaItem(activeIndex, MediaItem.Builder()
+                        .setUri(fallbackUrl)
+                        .setMediaId(activeIndex.toString())
+                        .build())
+                    player.seekTo(activeIndex, position)
+                    player.prepare()
+                    player.play()
+                    updatePlaybackNotification()
+                    Toast.makeText(this@MainActivity, "Trying the original audio stream...", Toast.LENGTH_SHORT).show()
+                    return
+                }
                 nowPlayingLabel = "Playback error"
                 if (currentTab == "SEARCH") render("SEARCH")
                 val cause = generateSequence<Throwable>(error) { it.cause }
@@ -2940,6 +2968,8 @@ class MainActivity : Activity() {
         val selectedQueue = activeQueueTracks.toList()
         currentQueueIndex = index
         currentStreamUrl = track.streamUrl
+        currentOriginalStreamUrl = track.streamUrl
+        fallbackRetryAttempted = false
         currentTrackTitle = "${track.title} — ${track.artist}"
         currentArtworkUrl = track.artworkUrl
         PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
