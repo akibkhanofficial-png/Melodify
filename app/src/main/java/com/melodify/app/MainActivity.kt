@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -114,6 +115,9 @@ class MainActivity : Activity() {
     private var currentTrackTitle = "Online audio"
     private var videoModeEnabled = false
     private var playerVideoWebView: WebView? = null
+    private var customVideoView: View? = null
+    private var customVideoViewCallback: WebChromeClient.CustomViewCallback? = null
+    private var previousSystemUiVisibility = 0
     private val uiHandler = Handler(Looper.getMainLooper())
     private var miniProgressSeekBar: SeekBar? = null
     private var miniProgressLabel: TextView? = null
@@ -390,6 +394,10 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if (customVideoView != null) {
+            hideCustomVideoView()
+            return
+        }
         // Let users navigate back through YouTube results before collapsing the player.
         val videoView = playerVideoWebView
         if (currentTab == "NOW_PLAYING" && videoModeEnabled && videoView != null && videoView.canGoBack()) {
@@ -405,6 +413,17 @@ class MainActivity : Activity() {
         } else {
             super.onBackPressed()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hideCustomVideoView() {
+        val videoView = customVideoView ?: return
+        (videoView.parent as? ViewGroup)?.removeView(videoView)
+        customVideoView = null
+        window.decorView.systemUiVisibility = previousSystemUiVisibility
+        customVideoViewCallback?.onCustomViewHidden()
+        customVideoViewCallback = null
+        setContentView(page)
     }
 
     private fun hasMiniPlayerContent(): Boolean {
@@ -1594,7 +1613,38 @@ class MainActivity : Activity() {
                 settings.mediaPlaybackRequiresUserGesture = true
                 settings.loadsImagesAutomatically = true
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                webChromeClient = WebChromeClient()
+                webChromeClient = object : WebChromeClient() {
+                    @Suppress("DEPRECATION")
+                    override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                        if (view == null) {
+                            callback?.onCustomViewHidden()
+                            return
+                        }
+                        if (customVideoView != null) {
+                            callback?.onCustomViewHidden()
+                            return
+                        }
+                        customVideoView = view
+                        customVideoViewCallback = callback
+                        previousSystemUiVisibility = window.decorView.systemUiVisibility
+                        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
+                            or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+                        val fullScreenContainer = FrameLayout(this@MainActivity).apply {
+                            setBackgroundColor(Color.BLACK)
+                            addView(view, FrameLayout.LayoutParams(-1, -1))
+                        }
+                        setContentView(fullScreenContainer)
+                    }
+
+                    @Suppress("DEPRECATION")
+                    override fun onHideCustomView() {
+                        hideCustomVideoView()
+                    }
+                }
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                         val scheme = request?.url?.scheme ?: return true
@@ -3236,6 +3286,13 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (customVideoView != null) {
+            (customVideoView?.parent as? ViewGroup)?.removeView(customVideoView)
+            customVideoView = null
+            customVideoViewCallback?.onCustomViewHidden()
+            customVideoViewCallback = null
+            window.decorView.systemUiVisibility = previousSystemUiVisibility
+        }
         uiHandler.removeCallbacks(progressUpdater)
         playerVideoWebView?.let { view ->
             runCatching { view.stopLoading(); view.loadUrl("about:blank"); view.removeAllViews(); view.destroy() }
