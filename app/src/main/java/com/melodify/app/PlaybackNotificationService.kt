@@ -34,8 +34,10 @@ class PlaybackNotificationService : Service() {
         const val ACTION_STOP = "com.melodify.app.action.STOP"
         const val ACTION_SET_SLEEP_TIMER = "com.melodify.app.action.SET_SLEEP_TIMER"
         const val ACTION_CANCEL_SLEEP_TIMER = "com.melodify.app.action.CANCEL_SLEEP_TIMER"
+        const val ACTION_SET_SLEEP_TIMER_END_OF_TRACK = "com.melodify.app.action.SLEEP_TIMER_END_OF_TRACK"
         const val EXTRA_SLEEP_TIMER_MINUTES = "sleep_timer_minutes"
         @Volatile var sleepTimerEndAtMillis: Long = 0L
+        @Volatile var sleepTimerEndOfTrack: Boolean = false
         @Volatile var sharedPlayer: ExoPlayer? = null
         @Volatile var trackTitle: String = "Melodify"
         @Volatile var trackArtist: String = "Unknown artist"
@@ -62,6 +64,7 @@ class PlaybackNotificationService : Service() {
     }
     private val sleepTimerRunnable = Runnable {
         sleepTimerEndAtMillis = 0L
+        sleepTimerEndOfTrack = false
         sharedPlayer?.pause()
         refreshNotification()
     }
@@ -114,6 +117,7 @@ class PlaybackNotificationService : Service() {
             ACTION_STOP -> {
                 timerHandler.removeCallbacks(sleepTimerRunnable)
                 sleepTimerEndAtMillis = 0L
+                sleepTimerEndOfTrack = false
                 sharedPlayer?.stop()
                 stopForeground(true)
                 stopSelf()
@@ -122,6 +126,7 @@ class PlaybackNotificationService : Service() {
             ACTION_SET_SLEEP_TIMER -> {
                 val minutes = intent.getIntExtra(EXTRA_SLEEP_TIMER_MINUTES, 0).coerceIn(1, 240)
                 timerHandler.removeCallbacks(sleepTimerRunnable)
+                sleepTimerEndOfTrack = false
                 sleepTimerEndAtMillis = System.currentTimeMillis() + minutes * 60_000L
                 timerHandler.postDelayed(sleepTimerRunnable, minutes * 60_000L)
                 refreshNotification()
@@ -129,6 +134,13 @@ class PlaybackNotificationService : Service() {
             ACTION_CANCEL_SLEEP_TIMER -> {
                 timerHandler.removeCallbacks(sleepTimerRunnable)
                 sleepTimerEndAtMillis = 0L
+                sleepTimerEndOfTrack = false
+                refreshNotification()
+            }
+            ACTION_SET_SLEEP_TIMER_END_OF_TRACK -> {
+                timerHandler.removeCallbacks(sleepTimerRunnable)
+                sleepTimerEndAtMillis = 0L
+                sleepTimerEndOfTrack = true
                 refreshNotification()
             }
             ACTION_START, ACTION_UPDATE, null -> {
@@ -203,7 +215,13 @@ class PlaybackNotificationService : Service() {
                     refreshNotification()
                 }
             }
-            override fun onPlaybackStateChanged(playbackState: Int) = refreshNotification()
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED && sleepTimerEndOfTrack) {
+                    sleepTimerEndOfTrack = false
+                    sharedPlayer?.pause()
+                    refreshNotification()
+                } else refreshNotification()
+            }
         }
         player.addListener(playerListener!!)
         attachedPlayer = player
@@ -341,6 +359,7 @@ class PlaybackNotificationService : Service() {
         skipFadeAnimator?.cancel()
         skipFadeAnimator = null
         sleepTimerEndAtMillis = 0L
+        sleepTimerEndOfTrack = false
         attachedPlayer?.let { player -> playerListener?.let { player.removeListener(it) } }
         playerListener = null
         attachedPlayer = null
