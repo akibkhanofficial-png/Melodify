@@ -5397,16 +5397,20 @@ class MainActivity : Activity() {
     }
 
     private fun showSleepTimerOptions() {
-        val options = arrayOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "90 minutes", "120 minutes")
-        val minutes = intArrayOf(15, 30, 45, 60, 90, 120)
+        val options = arrayOf("End of current track", "15 minutes", "30 minutes", "45 minutes", "60 minutes", "90 minutes", "120 minutes")
+        val minutes = intArrayOf(0, 15, 30, 45, 60, 90, 120)
         android.app.AlertDialog.Builder(this)
             .setTitle("Stop playback after")
             .setItems(options) { _, which ->
                 val intent = Intent(this, PlaybackNotificationService::class.java)
-                    .setAction(PlaybackNotificationService.ACTION_SET_SLEEP_TIMER)
-                    .putExtra(PlaybackNotificationService.EXTRA_SLEEP_TIMER_MINUTES, minutes[which])
+                if (which == 0) {
+                    intent.setAction(PlaybackNotificationService.ACTION_SET_SLEEP_TIMER_END_OF_TRACK)
+                } else {
+                    intent.setAction(PlaybackNotificationService.ACTION_SET_SLEEP_TIMER)
+                        .putExtra(PlaybackNotificationService.EXTRA_SLEEP_TIMER_MINUTES, minutes[which])
+                }
                 startService(intent)
-                Toast.makeText(this, "Sleep timer set for ${minutes[which]} minutes", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (which == 0) "Playback will stop after this track" else "Sleep timer set for ${minutes[which]} minutes", Toast.LENGTH_SHORT).show()
                 render("SETTINGS")
             }
             .setNegativeButton("Cancel", null)
