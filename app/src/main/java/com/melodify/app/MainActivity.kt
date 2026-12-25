@@ -390,7 +390,17 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        // Let users navigate back through YouTube results before collapsing the player.
+        val videoView = playerVideoWebView
+        if (currentTab == "NOW_PLAYING" && videoModeEnabled && videoView != null && videoView.canGoBack()) {
+            videoView.goBack()
+            return
+        }
         if (currentTab == "NOW_PLAYING") {
+            videoModeEnabled = false
+            playerVideoWebView?.onPause()
+            playerVideoWebView?.destroy()
+            playerVideoWebView = null
             render(playerReturnTab.takeIf { it != "NOW_PLAYING" } ?: "HOME")
         } else {
             super.onBackPressed()
@@ -3215,8 +3225,22 @@ class MainActivity : Activity() {
         Toast.makeText(this, "Playback stopped.", Toast.LENGTH_SHORT).show()
     }
 
+    override fun onPause() {
+        playerVideoWebView?.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (currentTab == "NOW_PLAYING" && videoModeEnabled) playerVideoWebView?.onResume()
+    }
+
     override fun onDestroy() {
         uiHandler.removeCallbacks(progressUpdater)
+        playerVideoWebView?.let { view ->
+            runCatching { view.stopLoading(); view.loadUrl("about:blank"); view.removeAllViews(); view.destroy() }
+        }
+        playerVideoWebView = null
         // Playback is owned by the foreground service and survives Activity destruction.
         runCatching { bassBoost?.release(); equalizer?.release(); audioVisualizer?.release() }
         bassBoost = null
