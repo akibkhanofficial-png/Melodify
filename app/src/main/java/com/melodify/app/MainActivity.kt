@@ -2,6 +2,7 @@ package com.melodify.app
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -2076,7 +2077,20 @@ class MainActivity : Activity() {
                 }
             }
             else -> {
-                results.addView(infoPanel("Video search", "Video results are not available from the connected music catalogues yet. Use All Music to find the audio track."))
+                val videoQuery = term.trim().ifBlank { "music videos" }
+                results.addView(text("VIDEO DISCOVERY", 11f, accent, true), margin(0, 0, 0, 9))
+                results.addView(infoPanel("Find music videos", "Search videos on YouTube. Video results open in the YouTube app if installed, otherwise in your browser. Video playback inside Melodify is not connected yet."), margin(0, 0, 0, 10))
+                results.addView(actionButton("▶  Search YouTube videos").apply {
+                    isAllCaps = false
+                    setOnClickListener {
+                        val encodedQuery = URLEncoder.encode(videoQuery, "UTF-8").replace("+", "%20")
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$encodedQuery")))
+                        } catch (_: Exception) {
+                            Toast.makeText(this@MainActivity, "No app available to open video search.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }, margin(0, 0, 0, 8))
             }
         }
     }
