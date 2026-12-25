@@ -3256,6 +3256,76 @@ class MainActivity : Activity() {
         content.addView(SeekBar(this).apply { max = 100; progress = appVolume; setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar?, v: Int, u: Boolean) { if(u) { appVolume = v; applyAdvancedPlayerVolume() } }; override fun onStartTrackingTouch(b: SeekBar?) {}; override fun onStopTrackingTouch(b: SeekBar?) { saveAudioEffectSettings(); render("SETTINGS") } }) })
     }
 
+    private fun renderSavedEqPresets(prefs: android.content.SharedPreferences) {
+        content.addView(text("MY SAVED PRESETS", 12f, muted, true), margin(0, 2, 0, 8))
+        val saved = runCatching { JSONArray(prefs.getString("eq_saved_presets", "[]") ?: "[]") }.getOrDefault(JSONArray())
+        if (saved.length() == 0) {
+            content.addView(infoPanel("No custom presets yet", "Tune the EQ and tap + Save to keep your own sound profiles."), margin(0, 0, 0, 16))
+            return
+        }
+        for (index in 0 until saved.length()) {
+            val item = saved.optJSONObject(index) ?: continue
+            val name = item.optString("name", "Custom preset").take(28)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(panel, 14)
+                setPadding(dp(12), dp(7), dp(8), dp(7))
+            }
+            row.addView(text(name, 14f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(actionButton("Apply").apply {
+                contentDescription = "Apply EQ preset $name"
+                setOnClickListener {
+                    val nodes = item.optJSONArray("nodes") ?: JSONArray()
+                    if (nodes.length() == 0) {
+                        Toast.makeText(this@MainActivity, "This preset has no EQ data", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val restored = mutableListOf<EqNode>()
+                        for (nodeIndex in 0 until nodes.length()) {
+                            val node = nodes.optJSONObject(nodeIndex) ?: continue
+                            restored.add(EqNode(
+                                node.optInt("frequency", 1000).coerceIn(20, 20000),
+                                node.optDouble("gain", 0.0).toFloat().coerceIn(-12f, 12f),
+                                node.optDouble("q", 1.4).toFloat().coerceIn(0.1f, 10f),
+                                node.optString("filter", "Peak"),
+                                node.optBoolean("enabled", true)
+                            ))
+                        }
+                        if (restored.isNotEmpty()) {
+                            eqNodes.clear()
+                            eqNodes.addAll(restored)
+                            selectedEqNode = selectedEqNode.coerceIn(0, eqNodes.lastIndex)
+                            eqPreset = name
+                            saveEqNodes()
+                            Toast.makeText(this@MainActivity, "$name applied", Toast.LENGTH_SHORT).show()
+                            render("SETTINGS")
+                        }
+                    }
+                }
+            }, LinearLayout.LayoutParams(dp(76), dp(44)))
+            row.addView(actionButton("×").apply {
+                contentDescription = "Delete EQ preset $name"
+                setOnClickListener {
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Delete $name?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ ->
+                            val latest = JSONArray(prefs.getString("eq_saved_presets", "[]") ?: "[]")
+                            val updated = JSONArray()
+                            for (entry in 0 until latest.length()) {
+                                val candidate = latest.optJSONObject(entry) ?: continue
+                                if (entry != index) updated.put(candidate)
+                            }
+                            prefs.edit().putString("eq_saved_presets", updated.toString()).apply()
+                            render("SETTINGS")
+                        }.show()
+                }
+            }, LinearLayout.LayoutParams(dp(48), dp(44)).apply { leftMargin = dp(5) })
+            content.addView(row, margin(0, 0, 0, 7))
+        }
+        content.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
+    }
+
     private fun applyEqualizerPreset() {
         val eq = equalizer ?: return
         runCatching {
@@ -4348,15 +4418,27 @@ class MainActivity : Activity() {
             eqPreset = "Flat"; saveEqNodes(); render("SETTINGS")
         } }, LinearLayout.LayoutParams(-2, dp(40)))
         presetHeader.addView(actionButton("+ Save").apply { setOnClickListener {
-            val name = EditText(this@MainActivity).apply { hint = "Preset name"; setSingleLine() }
-            android.app.AlertDialog.Builder(this@MainActivity).setTitle("Save preset").setView(name)
+            val name = EditText(this@MainActivity).apply { hint = "Preset name"; setSingleLine(); setPadding(dp(14), dp(8), dp(14), dp(8)) }
+            android.app.AlertDialog.Builder(this@MainActivity).setTitle("Save EQ preset").setView(name)
                 .setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
-                    val n = name.text.toString().trim()
-                    if (n.isNotBlank()) {
+                    val n = name.text.toString().trim().take(28)
+                    if (n.isBlank()) {
+                        Toast.makeText(this@MainActivity, "Enter a preset name", Toast.LENGTH_SHORT).show()
+                    } else {
                         val json = JSONArray(prefs.getString("eq_saved_presets", "[]") ?: "[]")
-                        json.put(JSONObject().put("name", n).put("nodes", JSONArray(prefs.getString("eq_parametric_nodes", "[]") ?: "[]")))
-                        prefs.edit().putString("eq_saved_presets", json.toString()).apply()
-                        Toast.makeText(this@MainActivity, "Preset saved", Toast.LENGTH_SHORT).show()
+                        val updated = JSONArray()
+                        for (index in 0 until json.length()) {
+                            val item = json.optJSONObject(index) ?: continue
+                            if (!item.optString("name").equals(n, ignoreCase = true)) updated.put(item)
+                        }
+                        if (updated.length() >= 20) {
+                            Toast.makeText(this@MainActivity, "You can save up to 20 custom presets", Toast.LENGTH_LONG).show()
+                        } else {
+                            updated.put(JSONObject().put("name", n).put("nodes", JSONArray(prefs.getString("eq_parametric_nodes", "[]") ?: "[]")))
+                            prefs.edit().putString("eq_saved_presets", updated.toString()).apply()
+                            Toast.makeText(this@MainActivity, "Preset saved", Toast.LENGTH_SHORT).show()
+                            render("SETTINGS")
+                        }
                     }
                 }.show()
         } }, LinearLayout.LayoutParams(-2, dp(40)))
@@ -4379,7 +4461,8 @@ class MainActivity : Activity() {
         }
         content.addView(android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false; addView(presetStrip)
-        }, margin(0, 4, 0, 20))
+        }, margin(0, 4, 0, 14))
+        renderSavedEqPresets(prefs)
 
         when (eqEditorTab) {
             "Graph" -> {
@@ -5083,6 +5166,34 @@ class MainActivity : Activity() {
             }
         }
         dialogContent.addView(clearUpcoming, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+        dialogContent.addView(actionButton("＋  Save queue as playlist").apply {
+            contentDescription = "Save all queued tracks as a new playlist"
+            minHeight = dp(52)
+            isEnabled = activeQueueTracks.isNotEmpty()
+            setOnClickListener {
+                val nameField = EditText(this@MainActivity).apply {
+                    hint = "Playlist name"
+                    setSingleLine(true)
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                }
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Save queue as playlist")
+                    .setView(nameField)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        val name = nameField.text.toString().trim().take(40)
+                        if (name.isBlank()) {
+                            Toast.makeText(this@MainActivity, "Enter a playlist name", Toast.LENGTH_SHORT).show()
+                        } else if (getPlaylistNames().any { it.equals(name, ignoreCase = true) }) {
+                            Toast.makeText(this@MainActivity, "A playlist with that name already exists", Toast.LENGTH_SHORT).show()
+                        } else {
+                            saveCollection(playlistStorageKey(name), activeQueueTracks.toList())
+                            savePlaylistNames(getPlaylistNames() + name)
+                            Toast.makeText(this@MainActivity, "Queue saved as $name", Toast.LENGTH_SHORT).show()
+                        }
+                    }.show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(52)))
         dialog = android.app.AlertDialog.Builder(this)
             .setTitle("UP NEXT · ${activeQueueTracks.size} TRACKS")
             .setView(dialogContent)
