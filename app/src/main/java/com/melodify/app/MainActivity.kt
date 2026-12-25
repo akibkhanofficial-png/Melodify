@@ -29,6 +29,11 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.media.MediaMetadataRetriever
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
@@ -107,6 +112,8 @@ class MainActivity : Activity() {
     private var currentQueueIndex = -1
     private var nowPlayingLabel = "No stream playing"
     private var currentTrackTitle = "Online audio"
+    private var videoModeEnabled = false
+    private var playerVideoWebView: WebView? = null
     private val uiHandler = Handler(Looper.getMainLooper())
     private var miniProgressSeekBar: SeekBar? = null
     private var miniProgressLabel: TextView? = null
@@ -1535,6 +1542,68 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }, margin(0, 10, 0, 0))
         content.addView(artwork, LinearLayout.LayoutParams(-1, dp(artworkHeight)))
+
+        // Music / Video switch with inline YouTube browsing in the player.
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = rounded(panel, 22)
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+        }
+        fun modeChip(label: String, selected: Boolean, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (selected) Color.BLACK else Color.rgb(210, 207, 218))
+                background = if (selected) rounded(accent, 18) else rounded(Color.TRANSPARENT, 18)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+        modeRow.addView(modeChip("♫  Music", !videoModeEnabled) {
+            videoModeEnabled = false
+            playerVideoWebView?.onPause()
+            playerVideoWebView?.destroy()
+            playerVideoWebView = null
+            render("NOW_PLAYING")
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        modeRow.addView(modeChip("▶  Video", videoModeEnabled) {
+            videoModeEnabled = true
+            render("NOW_PLAYING")
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        content.addView(modeRow, margin(0, 14, 0, 10))
+        if (videoModeEnabled) {
+            val videoQuery = URLEncoder.encode(
+                "$currentTrackTitle ${currentTrackForLibrary().artist}".trim(), "UTF-8"
+            ).replace("+", "%20")
+            val videoWebView = WebView(this).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = true
+                settings.loadsImagesAutomatically = true
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val scheme = request?.url?.scheme ?: return true
+                        return scheme != "https" && scheme != "http"
+                    }
+                }
+                setBackgroundColor(Color.rgb(12, 14, 25))
+                isNestedScrollingEnabled = true
+                loadUrl("https://m.youtube.com/results?search_query=$videoQuery")
+            }
+            playerVideoWebView = videoWebView
+            content.addView(videoWebView, LinearLayout.LayoutParams(-1, dp(270)))
+            content.addView(text("Video results are provided by YouTube. Tap a result to play it here.", 11f, muted, false),
+                margin(4, 6, 4, 8))
+        } else {
+            playerVideoWebView?.onPause()
+            playerVideoWebView?.destroy()
+            playerVideoWebView = null
+        }
 
         val trackTitleView = text(currentTrackTitle, 21f, Color.rgb(245, 245, 247), true).apply {
             maxLines = 2
