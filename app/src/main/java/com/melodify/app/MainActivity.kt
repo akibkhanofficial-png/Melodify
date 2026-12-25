@@ -171,6 +171,11 @@ class MainActivity : Activity() {
     private var detailName = ""
     private var detailArtist = ""
     private var lyricsRequestId = 0
+    private var lyricsOffsetMs = 0L
+    private val syncedLyricViews = mutableListOf<TextView>()
+    private val syncedLyricTimesMs = mutableListOf<Long>()
+    private var syncedLyricsScrollView: ScrollView? = null
+    private var activeSyncedLyricIndex = -1
     private var dynamicThemeEnabled = false
     private var gaplessEnabled = true
     private var showVisualizer = true
@@ -222,6 +227,7 @@ class MainActivity : Activity() {
                 val timeText = "${formatMillis(safePosition.toLong())} / ${if (duration > 0L) formatMillis(duration) else "--:--"}"
                 miniProgressLabel?.text = timeText
                 nowPlayingProgressLabel?.text = timeText
+                updateSyncedLyricsHighlight(player.currentPosition)
                 playPauseButton?.text = if (player.isPlaying) "Ⅱ" else "▶"
                 uiHandler.postDelayed(this, 500L)
             }
@@ -308,6 +314,7 @@ class MainActivity : Activity() {
         showVisualizer = prefs.getBoolean("show_visualizer", true)
         playerLayoutPreference = prefs.getString("player_layout", "Classic") ?: "Classic"
         showLyrics = prefs.getBoolean("show_lyrics", true)
+        lyricsOffsetMs = prefs.getLong("lyrics_offset_ms", 0L).coerceIn(-10000L, 10000L)
         keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
         openNowPlayingOnLaunch = prefs.getBoolean("open_now_playing_on_launch", false)
         jioSaavnEnabled = prefs.getBoolean("integration_jiosaavn", true)
@@ -4123,6 +4130,21 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 10, 0, 0))
+        content.addView(text("LYRICS TIMING", 11f, accent, true), margin(0, 18, 0, 8))
+        content.addView(text("Adjust synced lyrics if they appear early or late. Current offset: ${if (lyricsOffsetMs > 0) "+" else ""}${lyricsOffsetMs} ms", 13f, muted, false))
+        val lyricsTimingRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        fun lyricsOffsetButton(label: String, delta: Long?, description: String) = actionButton(label).apply {
+            contentDescription = description
+            setOnClickListener {
+                lyricsOffsetMs = if (delta == null) 0L else (lyricsOffsetMs + delta).coerceIn(-10000L, 10000L)
+                getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putLong("lyrics_offset_ms", lyricsOffsetMs).apply()
+                render("SETTINGS")
+            }
+        }
+        lyricsTimingRow.addView(lyricsOffsetButton("−250 ms", -250L, "Move synced lyrics 250 milliseconds earlier"), LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
+        lyricsTimingRow.addView(lyricsOffsetButton("Reset", null, "Reset lyrics timing offset"), LinearLayout.LayoutParams(0, dp(48), 0.8f))
+        lyricsTimingRow.addView(lyricsOffsetButton("+250 ms", 250L, "Move synced lyrics 250 milliseconds later"), LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(5) })
+        content.addView(lyricsTimingRow, margin(0, 8, 0, 0))
         content.addView(infoPanel("Progress and controls", "Track progress stays synchronised with playback. Transport controls remain icon-only, as requested."), margin(0, 16, 0, 0))
     }
 
@@ -5147,8 +5169,42 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun updateSyncedLyricsHighlight(positionMs: Long) {
+        if (syncedLyricViews.isEmpty() || syncedLyricTimesMs.isEmpty()) return
+        val lyricPosition = (positionMs + lyricsOffsetMs).coerceAtLeast(0L)
+        var active = -1
+        for (index in syncedLyricTimesMs.indices) {
+            if (syncedLyricTimesMs[index] <= lyricPosition) active = index else break
+        }
+        if (active == activeSyncedLyricIndex) return
+        activeSyncedLyricIndex = active
+        syncedLyricViews.forEachIndexed { index, line ->
+            val selected = index == active
+            line.setTextColor(if (selected) accent else muted)
+            line.setTypeface(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            line.textSize = if (selected) 17f else 14f
+            line.alpha = if (selected) 1f else 0.72f
+        }
+        if (active >= 0) {
+            val line = syncedLyricViews[active]
+            syncedLyricsScrollView?.post {
+                val parent = line.parent as? View
+                if (parent != null) {
+                    val top = line.top + (parent as? ViewGroup)?.top.orZero()
+                    syncedLyricsScrollView?.smoothScrollTo(0, (top - dp(90)).coerceAtLeast(0))
+                }
+            }
+        }
+    }
+
+    private fun Int?.orZero(): Int = this ?: 0
+
     private fun loadLyrics(title: String, artist: String, target: LinearLayout) {
         val request = ++lyricsRequestId
+        syncedLyricViews.clear()
+        syncedLyricTimesMs.clear()
+        syncedLyricsScrollView = null
+        activeSyncedLyricIndex = -1
         Thread {
             val lyrics = runCatching {
                 fun fetchJson(endpoint: String): String? {
@@ -5202,14 +5258,51 @@ class MainActivity : Activity() {
                 if (lyrics.isNullOrBlank()) {
                     target.addView(text("Lyrics not found for this track.", 13f, muted, false), margin(0, 8, 0, 0))
                 } else {
-                    val lines = lyrics.lines().map { it.replace(Regex("^\\\\[[0-9:.]+]"), "").trim() }.filter { it.isNotBlank() }
-                    val lyricsText = TextView(this).apply {
-                        text = lines.joinToString("\\n")
-                        textSize = 14f
-                        setTextColor(if (lightTheme) Color.DKGRAY else Color.WHITE)
-                        setLineSpacing(dp(5).toFloat(), 1f)
+                    val timestampPattern = Regex("\\\\[(\\\\d{1,2}):(\\\\d{2})(?:\\\\.(\\\\d{1,3}))?\\\\]")
+                    val syncedEntries = mutableListOf<Pair<Long, String>>()
+                    val plainLines = mutableListOf<String>()
+                    lyrics.lines().forEach { rawLine ->
+                        val stamps = timestampPattern.findAll(rawLine).toList()
+                        val lyricText = timestampPattern.replace(rawLine, "").trim()
+                        if (lyricText.isNotBlank()) {
+                            if (stamps.isEmpty()) plainLines.add(lyricText)
+                            else stamps.forEach { stamp ->
+                                val minute = stamp.groupValues[1].toLongOrNull() ?: 0L
+                                val second = stamp.groupValues[2].toLongOrNull() ?: 0L
+                                val fraction = stamp.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+                                syncedEntries.add((minute * 60000L + second * 1000L + fraction) to lyricText)
+                            }
+                        }
                     }
-                    target.addView(lyricsText, margin(0, 8, 0, 0))
+                    if (syncedEntries.isNotEmpty()) {
+                        val scroll = ScrollView(this).apply { isFillViewport = true }
+                        val lyricColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                        syncedEntries.sortedBy { it.first }.forEach { (time, lyric) ->
+                            syncedLyricTimesMs.add(time)
+                            val lineView = TextView(this).apply {
+                                text = lyric
+                                textSize = 14f
+                                gravity = Gravity.CENTER
+                                setTextColor(muted)
+                                setPadding(dp(8), dp(7), dp(8), dp(7))
+                                setLineSpacing(dp(3).toFloat(), 1f)
+                            }
+                            syncedLyricViews.add(lineView)
+                            lyricColumn.addView(lineView, LinearLayout.LayoutParams(-1, -2))
+                        }
+                        scroll.addView(lyricColumn)
+                        syncedLyricsScrollView = scroll
+                        target.addView(scroll, LinearLayout.LayoutParams(-1, dp(260)).apply { topMargin = dp(8) })
+                        updateSyncedLyricsHighlight(exoPlayer?.currentPosition ?: 0L)
+                    } else {
+                        val lyricsText = TextView(this).apply {
+                            text = plainLines.joinToString("\\n").ifBlank { lyrics.trim() }
+                            textSize = 14f
+                            setTextColor(if (lightTheme) Color.DKGRAY else Color.WHITE)
+                            setLineSpacing(dp(5).toFloat(), 1f)
+                        }
+                        target.addView(lyricsText, margin(0, 8, 0, 0))
+                    }
                 }
             }
         }.start()
