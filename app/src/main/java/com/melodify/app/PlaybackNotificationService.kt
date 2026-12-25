@@ -127,6 +127,7 @@ class PlaybackNotificationService : Service() {
                 val minutes = intent.getIntExtra(EXTRA_SLEEP_TIMER_MINUTES, 0).coerceIn(1, 240)
                 timerHandler.removeCallbacks(sleepTimerRunnable)
                 sleepTimerEndOfTrack = false
+                sharedPlayer?.setPauseAtEndOfMediaItems(!getSharedPreferences("melodify_settings", MODE_PRIVATE).getBoolean("gapless_playback", true))
                 sleepTimerEndAtMillis = System.currentTimeMillis() + minutes * 60_000L
                 timerHandler.postDelayed(sleepTimerRunnable, minutes * 60_000L)
                 refreshNotification()
@@ -135,12 +136,14 @@ class PlaybackNotificationService : Service() {
                 timerHandler.removeCallbacks(sleepTimerRunnable)
                 sleepTimerEndAtMillis = 0L
                 sleepTimerEndOfTrack = false
+                sharedPlayer?.setPauseAtEndOfMediaItems(!getSharedPreferences("melodify_settings", MODE_PRIVATE).getBoolean("gapless_playback", true))
                 refreshNotification()
             }
             ACTION_SET_SLEEP_TIMER_END_OF_TRACK -> {
                 timerHandler.removeCallbacks(sleepTimerRunnable)
                 sleepTimerEndAtMillis = 0L
                 sleepTimerEndOfTrack = true
+                sharedPlayer?.setPauseAtEndOfMediaItems(true)
                 refreshNotification()
             }
             ACTION_START, ACTION_UPDATE, null -> {
@@ -205,6 +208,7 @@ class PlaybackNotificationService : Service() {
         playerListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) scheduleMediaProgress() else timerHandler.removeCallbacks(mediaProgressRunnable)
+                completeEndOfTrackSleepTimerIfReady()
                 refreshNotification()
             }
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
@@ -216,15 +220,23 @@ class PlaybackNotificationService : Service() {
                 }
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED && sleepTimerEndOfTrack) {
-                    sleepTimerEndOfTrack = false
-                    sharedPlayer?.pause()
-                    refreshNotification()
-                } else refreshNotification()
+                if (playbackState == Player.STATE_ENDED) sharedPlayer?.pause()
+                completeEndOfTrackSleepTimerIfReady()
+                refreshNotification()
             }
         }
         player.addListener(playerListener!!)
         attachedPlayer = player
+    }
+
+    private fun completeEndOfTrackSleepTimerIfReady() {
+        if (!sleepTimerEndOfTrack) return
+        val player = sharedPlayer ?: return
+        val duration = player.duration
+        if (!player.isPlaying && duration > 0L && player.currentPosition >= duration - 500L) {
+            sleepTimerEndOfTrack = false
+            player.setPauseAtEndOfMediaItems(!getSharedPreferences("melodify_settings", MODE_PRIVATE).getBoolean("gapless_playback", true))
+        }
     }
 
     private fun refreshNotification() {
