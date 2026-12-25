@@ -2611,10 +2611,18 @@ class MainActivity : Activity() {
     }
 
     private fun currentTrackStreamUrlForAction(source: String, title: String, artist: String, artworkUrl: String?): String {
-        // Track rows already carry their own provider stream URL at their call site;
-        // this helper is only a safe fallback for older rows that do not expose it.
-        return queueTracks.firstOrNull { it.title == title && it.artist == artist && it.source == source }?.streamUrl
-            ?: if (currentTrackTitle.equals("$title — $artist", ignoreCase = true)) currentStreamUrl.orEmpty() else ""
+        fun matches(track: Track): Boolean =
+            track.title.equals(title, ignoreCase = true) &&
+                track.artist.equals(artist, ignoreCase = true) &&
+                track.source.equals(source, ignoreCase = true)
+        queueTracks.firstOrNull(::matches)?.let { return it.streamUrl }
+        activeQueueTracks.firstOrNull(::matches)?.let { return it.streamUrl }
+        val libraryKeys = mutableListOf("favourites", "recent", "offline")
+        getPlaylistNames().forEach { libraryKeys.add(playlistStorageKey(it)) }
+        for (key in libraryKeys) {
+            collectionTracks(key).firstOrNull(::matches)?.let { return it.streamUrl }
+        }
+        return if (currentTrackTitle.equals("$title — $artist", ignoreCase = true)) currentStreamUrl.orEmpty() else ""
     }
 
     private fun trackResultRow(title: String, artist: String, duration: String, source: String, album: String, artworkUrl: String? = null, onPlay: () -> Unit): View {
@@ -2653,7 +2661,9 @@ class MainActivity : Activity() {
                         0 -> onPlay()
                         1 -> {
                             val player = exoPlayer
-                            if (player != null && player.mediaItemCount > 0) {
+                            if (track.streamUrl.isBlank()) {
+                                Toast.makeText(this, "Stream unavailable for this track. Tap it to play first.", Toast.LENGTH_LONG).show()
+                            } else if (player != null && player.mediaItemCount > 0) {
                                 val insertAt = (player.currentMediaItemIndex + 1).coerceIn(0, player.mediaItemCount)
                                 player.addMediaItem(insertAt, MediaItem.Builder().setUri(track.streamUrl).setMediaId("queued-${System.currentTimeMillis()}").build())
                                 while (activeQueueTracks.size < player.mediaItemCount - 1) {
