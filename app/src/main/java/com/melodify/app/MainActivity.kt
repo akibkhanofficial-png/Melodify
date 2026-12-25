@@ -2610,6 +2610,13 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun currentTrackStreamUrlForAction(source: String, title: String, artist: String, artworkUrl: String?): String {
+        // Track rows already carry their own provider stream URL at their call site;
+        // this helper is only a safe fallback for older rows that do not expose it.
+        return queueTracks.firstOrNull { it.title == title && it.artist == artist && it.source == source }?.streamUrl
+            ?: if (currentTrackTitle.equals("$title — $artist", ignoreCase = true)) currentStreamUrl.orEmpty() else ""
+    }
+
     private fun trackResultRow(title: String, artist: String, duration: String, source: String, album: String, artworkUrl: String? = null, onPlay: () -> Unit): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2636,6 +2643,40 @@ class MainActivity : Activity() {
         row.isFocusable = true
         row.isClickable = true
         row.minimumHeight = dp(80)
+        row.setOnLongClickListener {
+            val track = Track(title, artist, currentTrackStreamUrlForAction(source, title, artist, artworkUrl), source, artworkUrl)
+            val actions = arrayOf("Play now", "Play next", "Add to favourites", "Add to playlist")
+            android.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setItems(actions) { _, which ->
+                    when (which) {
+                        0 -> onPlay()
+                        1 -> {
+                            val player = exoPlayer
+                            if (player != null && player.mediaItemCount > 0) {
+                                val insertAt = (player.currentMediaItemIndex + 1).coerceIn(0, player.mediaItemCount)
+                                player.addMediaItem(insertAt, MediaItem.Builder().setUri(track.streamUrl).setMediaId("queued-${System.currentTimeMillis()}").build())
+                                while (activeQueueTracks.size < player.mediaItemCount - 1) {
+                                    if (activeQueueTracks.isEmpty()) activeQueueTracks.add(currentTrackForLibrary()) else break
+                                }
+                                activeQueueTracks.add(insertAt.coerceIn(0, activeQueueTracks.size), track)
+                                Toast.makeText(this, "Added to play next", Toast.LENGTH_SHORT).show()
+                            } else {
+                                if (queueTracks.none { it.streamUrl == track.streamUrl }) queueTracks.add(track)
+                                Toast.makeText(this, "Added to queue. Play a track to start.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        2 -> {
+                            val added = toggleFavourite(track)
+                            Toast.makeText(this, if (added) "Added to favourites" else "Removed from favourites", Toast.LENGTH_SHORT).show()
+                        }
+                        3 -> showAddToPlaylistDialog(track)
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            true
+        }
         row.addView(cover, LinearLayout.LayoutParams(dp(54), dp(54)).apply { rightMargin = dp(12) })
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         details.addView(text(title, 15f, Color.WHITE, true).apply {
