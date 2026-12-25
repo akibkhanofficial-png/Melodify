@@ -1939,6 +1939,7 @@ class MainActivity : Activity() {
                     ?.hideSoftInputFromWindow(query.windowToken, 0)
                 query.clearFocus()
                 hasActiveSearch = true
+                saveRecentSearch(term)
                 suggestionPanel.visibility = View.GONE
                 browseViews.forEach { it.visibility = View.GONE }
                 results.removeAllViews()
@@ -2062,6 +2063,43 @@ class MainActivity : Activity() {
                 isHorizontalScrollBarEnabled = false
                 addView(chips)
             })
+            if (term.isBlank()) {
+                val historyPrefs = getSharedPreferences("melodify_search_history", MODE_PRIVATE)
+                val history = runCatching { JSONArray(historyPrefs.getString("recent_queries", "[]") ?: "[]") }.getOrDefault(JSONArray())
+                if (history.length() > 0) {
+                    suggestionPanel.addView(text("RECENT SEARCHES", 10f, secondary, true), margin(0, 12, 0, 7))
+                    val recentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    for (index in 0 until history.length()) {
+                        val recentTerm = history.optString(index).takeIf { it.isNotBlank() } ?: continue
+                        val recentChip = TextView(this).apply {
+                            text = "◷  $recentTerm"
+                            textSize = 12f
+                            setTextColor(primary)
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(9), dp(12), dp(9))
+                            background = rounded(surface, 18)
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener {
+                                query.setText(recentTerm)
+                                query.setSelection(query.text.length)
+                                runSearch()
+                            }
+                        }
+                        recentRow.addView(recentChip, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(7) })
+                    }
+                    suggestionPanel.addView(android.widget.HorizontalScrollView(this).apply {
+                        isHorizontalScrollBarEnabled = false
+                        addView(recentRow)
+                    })
+                    suggestionPanel.addView(actionButton("Clear search history").apply {
+                        setOnClickListener {
+                            historyPrefs.edit().remove("recent_queries").apply()
+                            refreshSuggestions("")
+                        }
+                    }, margin(0, 5, 0, 0))
+                }
+            }
         }
         refreshSuggestions(query.text.toString())
         query.addTextChangedListener(object : android.text.TextWatcher {
@@ -2232,6 +2270,20 @@ class MainActivity : Activity() {
                 }, margin(0, 0, 0, 8))
             }
         }
+    }
+
+    private fun saveRecentSearch(term: String) {
+        val normalized = term.trim().take(80)
+        if (normalized.isBlank()) return
+        val prefs = getSharedPreferences("melodify_search_history", MODE_PRIVATE)
+        val current = runCatching { JSONArray(prefs.getString("recent_queries", "[]") ?: "[]") }.getOrDefault(JSONArray())
+        val updated = JSONArray()
+        updated.put(normalized)
+        for (index in 0 until current.length()) {
+            val value = current.optString(index)
+            if (value.isNotBlank() && !value.equals(normalized, ignoreCase = true) && updated.length() < 12) updated.put(value)
+        }
+        prefs.edit().putString("recent_queries", updated.toString()).apply()
     }
 
     private fun searchCatalog(term: String, results: LinearLayout, filter: String = "All") {
@@ -5318,7 +5370,12 @@ class MainActivity : Activity() {
         syncedLyricsScrollView = null
         activeSyncedLyricIndex = -1
         Thread {
-            val lyrics = runCatching {
+            val cachePrefs = getSharedPreferences("melodify_lyrics_cache", MODE_PRIVATE)
+            val cacheKey = "lrc_" + MessageDigest.getInstance("SHA-256")
+                .digest((title.trim().lowercase(java.util.Locale.ROOT) + "|" + artist.trim().lowercase(java.util.Locale.ROOT)).toByteArray())
+                .joinToString("") { "%02x".format(it) }
+            val cachedLyrics = cachePrefs.getString(cacheKey, null)?.takeIf { it.isNotBlank() }
+            val lyrics = cachedLyrics ?: runCatching {
                 fun fetchJson(endpoint: String): String? {
                     val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 9000
@@ -5364,6 +5421,13 @@ class MainActivity : Activity() {
                         .firstNotNullOfOrNull { candidate -> extractLyrics(candidate) }
                 }
             }.getOrNull()
+            if (!lyrics.isNullOrBlank() && cachedLyrics == null) {
+                runCatching {
+                    val entries = cachePrefs.all.keys.filter { it.startsWith("lrc_") }
+                    if (entries.size >= 60) cachePrefs.edit().remove(entries.first()).apply()
+                    cachePrefs.edit().putString(cacheKey, lyrics).apply()
+                }
+            }
             runOnUiThread {
                 if (request != lyricsRequestId || !target.isAttachedToWindow) return@runOnUiThread
                 target.removeViews(1, (target.childCount - 1).coerceAtLeast(0))
