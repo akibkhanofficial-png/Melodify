@@ -4685,10 +4685,11 @@ class MainActivity : Activity() {
             }
         })
         val sleepEnd = PlaybackNotificationService.sleepTimerEndAtMillis
-        val sleepActive = sleepEnd > System.currentTimeMillis()
-        val sleepRemaining = if (sleepActive) ((sleepEnd - System.currentTimeMillis() + 59_999L) / 60_000L).toInt() else 0
+        val sleepEndOfTrack = PlaybackNotificationService.sleepTimerEndOfTrack
+        val sleepActive = sleepEndOfTrack || sleepEnd > System.currentTimeMillis()
+        val sleepRemaining = if (sleepEnd > System.currentTimeMillis()) ((sleepEnd - System.currentTimeMillis() + 59_999L) / 60_000L).toInt() else 0
         content.addView(text("SLEEP TIMER", 12f, accent, true), margin(0, 22, 0, 8))
-        content.addView(infoPanel(if (sleepActive) "Timer active" else "Music stops automatically", if (sleepActive) "Playback will pause in about $sleepRemaining minute(s)." else "Choose 15, 30, 45 or 60 minutes."))
+        content.addView(infoPanel(if (sleepEndOfTrack) "End-of-track timer active" else if (sleepActive) "Timer active" else "Music stops automatically", if (sleepEndOfTrack) "Playback will stop when the current track finishes." else if (sleepActive) "Playback will pause in about $sleepRemaining minute(s)." else "Choose a duration or stop at the end of the current track."))
         content.addView(actionButton("Set sleep timer").apply { setOnClickListener { showSleepTimerOptions() } }, margin(0, 10, 0, 0))
         if (sleepActive) content.addView(actionButton("Cancel sleep timer").apply {
             setOnClickListener {
