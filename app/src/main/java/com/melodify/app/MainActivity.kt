@@ -5258,7 +5258,7 @@ class MainActivity : Activity() {
                 if (lyrics.isNullOrBlank()) {
                     target.addView(text("Lyrics not found for this track.", 13f, muted, false), margin(0, 8, 0, 0))
                 } else {
-                    val timestampPattern = Regex("\\\\[(\\\\d{1,2}):(\\\\d{2})(?:\\\\.(\\\\d{1,3}))?\\\\]")
+                    val timestampPattern = Regex("\\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\\]")
                     val syncedEntries = mutableListOf<Pair<Long, String>>()
                     val plainLines = mutableListOf<String>()
                     lyrics.lines().forEach { rawLine ->
