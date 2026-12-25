@@ -2798,7 +2798,8 @@ class MainActivity : Activity() {
         // Custom Audio Lab processors are temporarily bypassed because a faulty
         // processor configuration can silence every source (HTTP and local).
         // Platform audio effects remain attached to the ExoPlayer audio session.
-        val renderersFactory = object : DefaultRenderersFactory(this) {
+        val appContext = applicationContext
+        val renderersFactory = object : DefaultRenderersFactory(appContext) {
             override fun buildAudioSink(
                 context: android.content.Context,
                 enableFloatOutput: Boolean,
@@ -2819,10 +2820,10 @@ class MainActivity : Activity() {
             .setDefaultRequestProperties(mapOf("Accept" to "*/*"))
         // Route HTTP(S) streams through the configured HTTP source, while also
         // supporting content:// and file:// URIs used by on-device music.
-        val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
-        val mediaSourceFactory = DefaultMediaSourceFactory(this)
+        val dataSourceFactory = DefaultDataSource.Factory(appContext, httpFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(appContext)
             .setDataSourceFactory(dataSourceFactory)
-        val created = ExoPlayer.Builder(this, renderersFactory)
+        val created = ExoPlayer.Builder(appContext, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
         val musicAudioAttributes = AudioAttributes.Builder()
@@ -2968,9 +2969,10 @@ class MainActivity : Activity() {
                 player.setMediaItems(items, index, 0L)
                 player.shuffleModeEnabled = shuffleEnabled
                 player.repeatMode = repeatMode
+                // Promote playback to a foreground service before starting network playback.
+                updatePlaybackNotification()
                 player.prepare()
                 player.play()
-                updatePlaybackNotification()
                 render(currentTab)
             }
         }.start()
@@ -2994,9 +2996,10 @@ class MainActivity : Activity() {
             PlaybackNotificationService.trackArtworkUrl = null
             nowPlayingLabel = "Buffering: $title"
             player.setMediaItem(MediaItem.fromUri(uri))
+            // Start the foreground playback service before preparing/playing the stream.
+            updatePlaybackNotification()
             player.prepare()
             player.play()
-            updatePlaybackNotification()
             Toast.makeText(this, "Starting online stream...", Toast.LENGTH_SHORT).show()
             render(currentTab)
         } catch (e: Exception) {
