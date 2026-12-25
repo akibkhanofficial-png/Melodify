@@ -105,6 +105,7 @@ class MainActivity : Activity() {
     private var playerReturnTab = "HOME"
     private var exoPlayer: ExoPlayer? = null
     private var currentStreamUrl: String? = null
+    private var playbackRequestId = 0
     private var currentArtworkUrl: String? = null
     private var artworkLookupKey: String? = null
     private data class Track(val title: String, val artist: String, val streamUrl: String, val source: String, val artworkUrl: String? = null)
@@ -2928,18 +2929,14 @@ class MainActivity : Activity() {
     private fun playQueuedTrack(track: Track) {
         val index = queueTracks.indexOf(track)
         if (index < 0) return
+        val requestId = ++playbackRequestId
         val player = getOrCreatePlayer()
         applyEqPreamp()
         player.setPauseAtEndOfMediaItems(!gaplessEnabled)
         if (player.audioSessionId != 0) attachAudioEffects(player.audioSessionId)
         activeQueueTracks.clear()
         activeQueueTracks.addAll(queueTracks)
-        val items = activeQueueTracks.mapIndexed { i, item ->
-            MediaItem.Builder()
-                .setUri(item.streamUrl)
-                .setMediaId(i.toString())
-                .build()
-        }
+        val selectedQueue = activeQueueTracks.toList()
         currentQueueIndex = index
         currentStreamUrl = track.streamUrl
         currentTrackTitle = "${track.title} — ${track.artist}"
@@ -2949,15 +2946,34 @@ class MainActivity : Activity() {
         PlaybackNotificationService.trackTitle = track.title
         PlaybackNotificationService.trackArtist = track.artist
         saveRecentlyPlayed(track)
-        nowPlayingLabel = "Buffering: $currentTrackTitle"
-        player.setMediaItems(items, index, 0L)
-        player.shuffleModeEnabled = shuffleEnabled
-        player.repeatMode = repeatMode
-        player.prepare()
-        player.play()
-        updatePlaybackNotification()
+        nowPlayingLabel = "Preparing full track: $currentTrackTitle"
         render(currentTab)
-        Toast.makeText(this, "Playing from queue", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Preparing full track...", Toast.LENGTH_SHORT).show()
+
+        // Resolve only the selected JioSaavn rendition off the UI thread.
+        // Keep the original URL as a fallback if the preferred CDN variant is unavailable.
+        Thread {
+            val selectedUrl = if (track.source.equals("JioSaavn", ignoreCase = true)) {
+                resolveSaavnRendition(track.streamUrl, preferredSaavnKbps(true))
+            } else track.streamUrl
+            runOnUiThread {
+                if (requestId != playbackRequestId || isFinishing || isDestroyed) return@runOnUiThread
+                currentStreamUrl = selectedUrl
+                val items = selectedQueue.mapIndexed { i, item ->
+                    MediaItem.Builder()
+                        .setUri(if (i == index) selectedUrl else item.streamUrl)
+                        .setMediaId(i.toString())
+                        .build()
+                }
+                player.setMediaItems(items, index, 0L)
+                player.shuffleModeEnabled = shuffleEnabled
+                player.repeatMode = repeatMode
+                player.prepare()
+                player.play()
+                updatePlaybackNotification()
+                render(currentTab)
+            }
+        }.start()
     }
 
     private fun startStream(url: String, title: String = "Online audio") {
