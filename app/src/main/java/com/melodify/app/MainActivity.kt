@@ -328,9 +328,18 @@ class MainActivity : Activity() {
             }
             audioManager.registerAudioDeviceCallback(audioOutputCallback, Handler(Looper.getMainLooper()))
         }
+        // Resume UI progress polling only when a player control is actually on screen.
+        val hasVisibleProgress = miniProgressSeekBar?.isAttachedToWindow == true ||
+            nowPlayingProgressSeekBar?.isAttachedToWindow == true
+        if (hasVisibleProgress && (exoPlayer?.mediaItemCount ?: 0) > 0) {
+            uiHandler.removeCallbacks(progressUpdater)
+            uiHandler.post(progressUpdater)
+        }
     }
 
     override fun onStop() {
+        // Playback continues in the foreground service; only stop Activity-side UI polling.
+        uiHandler.removeCallbacks(progressUpdater)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
             audioOutputCallback?.let { callback ->
                 val audioManager = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
