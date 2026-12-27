@@ -73,11 +73,14 @@ class PlaybackNotificationService : Service() {
     // Keep listening-time and per-track recap totals accurate while the Activity is
     // stopped. The notification service remains active for background playback.
     private fun recordBackgroundListeningTime() {
-        val now = System.currentTimeMillis()
+        // Use a monotonic clock for elapsed playback time so manual clock or
+        // network time adjustments cannot distort listening-duration totals.
+        val elapsedRealtimeNow = SystemClock.elapsedRealtime()
+        val wallClockNow = System.currentTimeMillis()
         val previous = lastListeningStatsTickMs
-        lastListeningStatsTickMs = now
+        lastListeningStatsTickMs = elapsedRealtimeNow
         if (previous <= 0L) return
-        val elapsedMs = (now - previous).coerceIn(0L, 2500L)
+        val elapsedMs = (elapsedRealtimeNow - previous).coerceIn(0L, 2500L)
         val accumulatedMs = listeningRemainderMs + elapsedMs
         val elapsedSeconds = (accumulatedMs / 1000L).toInt()
         listeningRemainderMs = accumulatedMs % 1000L
@@ -85,7 +88,7 @@ class PlaybackNotificationService : Service() {
 
         val prefs = getSharedPreferences("melodify_listening_stats", MODE_PRIVATE)
         val dayKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
-            .format(java.util.Date(now))
+            .format(java.util.Date(wallClockNow))
         val daily = runCatching {
             org.json.JSONObject(prefs.getString("daily_seconds", "{}") ?: "{}")
         }.getOrDefault(org.json.JSONObject())
@@ -115,7 +118,7 @@ class PlaybackNotificationService : Service() {
         // entries, while a 30-day window leaves room for useful history extensions.
         if (prefs.getString("last_stats_prune_day", null) != dayKey) {
             val cutoffCalendar = java.util.Calendar.getInstance().apply {
-                timeInMillis = now
+                timeInMillis = wallClockNow
                 add(java.util.Calendar.DAY_OF_YEAR, -30)
             }
             val cutoffKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
