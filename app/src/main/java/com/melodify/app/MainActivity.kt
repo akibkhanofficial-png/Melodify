@@ -2847,7 +2847,18 @@ class MainActivity : Activity() {
                 if (localBitmap != null) {
                     if (::page.isInitialized) {
                         render(currentTab)
-                        findArtworkViews(page).forEach { it.setImageBitmap(localBitmap) }
+                        // Apply embedded artwork only to the active player's artwork views.
+                        // The page also contains unrelated playlist/search cards; replacing
+                        // every ImageView labelled "artwork" made all those cards show the
+                        // currently playing local song's cover.
+                        findArtworkViews(page).forEach { imageView ->
+                            val description = imageView.contentDescription?.toString().orEmpty()
+                            val isCurrentTrackArtwork =
+                                description.startsWith("Now playing background", ignoreCase = true) ||
+                                description.startsWith("Current song", ignoreCase = true) ||
+                                description.startsWith("Album artwork. Swipe", ignoreCase = true)
+                            if (isCurrentTrackArtwork) imageView.setImageBitmap(localBitmap)
+                        }
                     }
                 } else if (!remoteUrl.isNullOrBlank()) {
                     currentArtworkUrl = remoteUrl
