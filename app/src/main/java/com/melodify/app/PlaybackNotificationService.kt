@@ -41,6 +41,7 @@ class PlaybackNotificationService : Service() {
         @Volatile var sharedPlayer: ExoPlayer? = null
         @Volatile var trackTitle: String = "Melodify"
         @Volatile var trackArtist: String = "Unknown artist"
+        @Volatile var trackLyric: String = ""
         @Volatile var trackArtworkUrl: String? = null
         private const val CHANNEL_ID = "melodify_playback"
         private const val NOTIFICATION_ID = 4107
@@ -264,9 +265,10 @@ class PlaybackNotificationService : Service() {
             .setContentTitle(trackTitle.substringBefore(" — ").ifBlank { trackTitle })
             .setLargeIcon(notificationArtwork)
             .setContentText(
-                listOf(trackArtist.takeIf { it.isNotBlank() && it != "Unknown artist" },
-                    if (playing) "Playing" else "Paused")
-                    .filterNotNull().joinToString(" • ")
+                listOf(
+                    trackArtist.takeIf { it.isNotBlank() && it != "Unknown artist" },
+                    trackLyric.takeIf { it.isNotBlank() } ?: if (playing) "Playing" else "Paused"
+                ).filterNotNull().joinToString(" • ")
             )
             .setContentIntent(openApp)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
