@@ -3908,7 +3908,7 @@ class MainActivity : Activity() {
                 contentDescription = "Share your weekly listening recap"
                 setPadding(dp(8), dp(8), dp(2), dp(8))
                 setOnClickListener {
-                    val shareText = "My Melodify listening recap\\n\\nI listened for $listeningSummary in the last 7 days.\\nMade with Melodify."
+                    val shareText = "My Melodify listening recap\n\nI listened for $listeningSummary in the last 7 days.\nMade with Melodify."
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_SUBJECT, "My weekly music recap")
