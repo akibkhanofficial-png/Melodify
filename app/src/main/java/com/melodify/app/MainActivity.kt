@@ -4043,8 +4043,13 @@ class MainActivity : Activity() {
         val weeklyRemainder = weeklyMinutes % 60
         val listeningSummary = if (weeklyHours > 0) weeklyHours.toString() + "h " + weeklyRemainder + "m" else weeklyMinutes.toString() + "m"
         val topWeeklyTracks = weeklyTopTracks()
-        val topTrackLine = topWeeklyTracks.firstOrNull()?.first?.let { "Top track: $it" }
-            ?: "Your top tracks will appear as you listen"
+        fun recapTrackDuration(seconds: Int): String {
+            val minutes = seconds.coerceAtLeast(0) / 60
+            return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
+        }
+        val topTrackLine = topWeeklyTracks.firstOrNull()?.let {
+            "Top track: ${it.first}  •  ${recapTrackDuration(it.second)}"
+        } ?: "Your top tracks will appear as you listen"
         content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(Color.rgb(25, 25, 29), 13)
@@ -4064,7 +4069,7 @@ class MainActivity : Activity() {
                     setPadding(dp(8), dp(8), dp(2), dp(8))
                     setOnClickListener {
                         val topTracksText = topWeeklyTracks.take(3).mapIndexed { index, entry ->
-                            "${index + 1}. ${entry.first}"
+                            "${index + 1}. ${entry.first} — ${recapTrackDuration(entry.second)}"
                         }.joinToString("\n")
                         val shareText = buildString {
                             append("My Melodify listening recap\n\nI listened for $listeningSummary in the last 7 days.")
@@ -4082,7 +4087,7 @@ class MainActivity : Activity() {
             })
             addView(text(topTrackLine, 12f, secondary, false), margin(0, 9, 0, 0))
             topWeeklyTracks.drop(1).forEachIndexed { index, entry ->
-                addView(text("${index + 2}. ${entry.first}", 11f, secondary, false), margin(0, 4, 0, 0))
+                addView(text("${index + 2}. ${entry.first}  •  ${recapTrackDuration(entry.second)}", 11f, secondary, false), margin(0, 4, 0, 0))
             }
         }, margin(0, 0, 0, 14))
         content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false).apply {
