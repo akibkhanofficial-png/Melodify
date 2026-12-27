@@ -209,12 +209,20 @@ class MainActivity : Activity() {
     )
     private var selectedEqNode = 0
     private var lastListeningStatsTickMs = 0L
+    private var listeningRemainderMs = 0L
     private fun recordListeningTime(isPlaying: Boolean) {
         val now = System.currentTimeMillis()
         val previous = lastListeningStatsTickMs
         lastListeningStatsTickMs = now
-        if (!isPlaying || previous <= 0L) return
-        val elapsedSeconds = ((now - previous).coerceIn(0L, 1500L) / 1000L).toInt()
+        if (!isPlaying) {
+            listeningRemainderMs = 0L
+            return
+        }
+        if (previous <= 0L) return
+        val elapsedMs = (now - previous).coerceIn(0L, 1500L)
+        val accumulatedMs = listeningRemainderMs + elapsedMs
+        val elapsedSeconds = (accumulatedMs / 1000L).toInt()
+        listeningRemainderMs = accumulatedMs % 1000L
         if (elapsedSeconds <= 0) return
         val prefs = getSharedPreferences("melodify_listening_stats", MODE_PRIVATE)
         val key = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(now))
@@ -2327,8 +2335,11 @@ class MainActivity : Activity() {
         if (matches.isEmpty()) return 0
         results.addView(text("ON THIS DEVICE  •  " + matches.size, 10f, accent, true), margin(0, 0, 0, 9))
         matches.forEach { track ->
-            if (queueTracks.none { it.streamUrl == track.streamUrl }) queueTracks.add(track)
             results.addView(trackResultRow(track.title, track.artist, "Offline", track.source, "", track.artworkUrl) {
+                // Searching must not alter the current playback queue. Build the
+                // offline queue only after the user explicitly chooses a result.
+                queueTracks.clear()
+                queueTracks.addAll(matches)
                 playQueuedTrack(track)
             }, margin(0, 0, 0, 8))
         }
@@ -2352,10 +2363,10 @@ class MainActivity : Activity() {
         }
         if (!jioSaavnEnabled) {
             results.removeAllViews()
-            appendOfflineSearchResults(term, results, normalizedFilter)
+            val offlineCount = appendOfflineSearchResults(term, results, normalizedFilter)
             if (audiusEnabled && requestId == catalogSearchRequestId && results.isAttachedToWindow) {
                 searchAudiusCatalog(term, results, normalizedFilter, requestId)
-            } else if (queueTracks.isEmpty()) {
+            } else if (offlineCount == 0) {
                 results.addView(infoPanel("No music source enabled", "Scan music into your Offline library or enable an online catalogue."))
             }
             return
@@ -3698,7 +3709,7 @@ class MainActivity : Activity() {
                 }.toTypedArray()
                 android.app.AlertDialog.Builder(this).setTitle(track.title).setItems(options) { _, which ->
                     val selected = options[which]
-                    val updated = collectionTracks(playlistStorageKey(name))
+                    val updated = collectionTracks(playlistStorageKey(name)).toMutableList()
                     val currentIndex = updated.indexOfFirst { it.streamUrl == track.streamUrl }
                     if (currentIndex < 0) return@setItems
                     when (selected) {
