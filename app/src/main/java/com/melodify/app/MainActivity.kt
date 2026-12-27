@@ -2286,6 +2286,25 @@ class MainActivity : Activity() {
         prefs.edit().putString("recent_queries", updated.toString()).apply()
     }
 
+    // Mochy's 8.5.1 offline-search behavior: locally scanned songs remain searchable
+    // and playable even when the online catalogues are disabled or unavailable.
+    private fun appendOfflineSearchResults(term: String, results: LinearLayout, filter: String) {
+        if (filter != "All" && filter != "Songs") return
+        val needle = term.trim().lowercase(java.util.Locale.ROOT)
+        if (needle.isBlank()) return
+        val matches = collectionTracks("offline").filter { track ->
+            track.title.contains(needle, ignoreCase = true) || track.artist.contains(needle, ignoreCase = true)
+        }.distinctBy { it.streamUrl }
+        if (matches.isEmpty()) return
+        results.addView(text("ON THIS DEVICE  •  " + matches.size, 10f, accent, true), margin(0, 0, 0, 9))
+        matches.forEach { track ->
+            if (queueTracks.none { it.streamUrl == track.streamUrl }) queueTracks.add(track)
+            results.addView(trackResultRow(track.title, track.artist, "Offline", track.source, "", track.artworkUrl) {
+                playQueuedTrack(track)
+            }, margin(0, 0, 0, 8))
+        }
+    }
+
     private fun searchCatalog(term: String, results: LinearLayout, filter: String = "All") {
         val requestId = ++catalogSearchRequestId
         queueTracks.clear()
@@ -2302,8 +2321,12 @@ class MainActivity : Activity() {
             else -> filter
         }
         if (!jioSaavnEnabled) {
-            if (audiusEnabled && requestId == catalogSearchRequestId && results.isAttachedToWindow) searchAudiusCatalog(term, results, normalizedFilter, requestId)
-            else results.addView(infoPanel("No music source enabled", "Open Settings and enable a catalogue."))
+            appendOfflineSearchResults(term, results, normalizedFilter)
+            if (audiusEnabled && requestId == catalogSearchRequestId && results.isAttachedToWindow) {
+                searchAudiusCatalog(term, results, normalizedFilter, requestId)
+            } else if (queueTracks.isEmpty()) {
+                results.addView(infoPanel("No music source enabled", "Scan music into your Offline library or enable an online catalogue."))
+            }
             return
         }
         Thread {
@@ -2367,6 +2390,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (requestId != catalogSearchRequestId || !results.isAttachedToWindow) return@runOnUiThread
                     results.removeAllViews()
+                    appendOfflineSearchResults(term, results, normalizedFilter)
                     val seenArtists = mutableSetOf<String>()
                     val seenAlbums = mutableSetOf<String>()
                     var added = 0
@@ -2521,7 +2545,8 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (requestId != catalogSearchRequestId || !results.isAttachedToWindow) return@runOnUiThread
                     results.removeAllViews()
-                    results.addView(infoPanel("JioSaavn temporarily unavailable", "Checking the additional music catalogue..."))
+                    appendOfflineSearchResults(term, results, normalizedFilter)
+                    results.addView(infoPanel("JioSaavn temporarily unavailable", "Showing saved phone music and checking the additional catalogue..."))
                 }
             }
             if (audiusEnabled && requestId == catalogSearchRequestId) searchAudiusCatalog(term, results, filter, requestId)
