@@ -54,14 +54,57 @@ class PlaybackNotificationService : Service() {
     private var notificationArtwork: Bitmap? = null
     private var artworkUrlLoading: String? = null
     private val timerHandler = Handler(Looper.getMainLooper())
+    private var lastListeningStatsTickMs = 0L
+    private var listeningRemainderMs = 0L
     private val mediaProgressRunnable = object : Runnable {
         override fun run() {
             val player = sharedPlayer
             if (player?.isPlaying == true) {
+                recordBackgroundListeningTime()
                 updateMediaSession()
                 timerHandler.postDelayed(this, 1000L)
+            } else {
+                lastListeningStatsTickMs = 0L
+                listeningRemainderMs = 0L
             }
         }
+    }
+
+    // Keep listening-time and per-track recap totals accurate while the Activity is
+    // stopped. The notification service remains active for background playback.
+    private fun recordBackgroundListeningTime() {
+        val now = System.currentTimeMillis()
+        val previous = lastListeningStatsTickMs
+        lastListeningStatsTickMs = now
+        if (previous <= 0L) return
+        val elapsedMs = (now - previous).coerceIn(0L, 2500L)
+        val accumulatedMs = listeningRemainderMs + elapsedMs
+        val elapsedSeconds = (accumulatedMs / 1000L).toInt()
+        listeningRemainderMs = accumulatedMs % 1000L
+        if (elapsedSeconds <= 0) return
+
+        val prefs = getSharedPreferences("melodify_listening_stats", MODE_PRIVATE)
+        val dayKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+            .format(java.util.Date(now))
+        val daily = runCatching {
+            org.json.JSONObject(prefs.getString("daily_seconds", "{}") ?: "{}")
+        }.getOrDefault(org.json.JSONObject())
+        daily.put(dayKey, (daily.optInt(dayKey, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
+
+        val dailyTracks = runCatching {
+            org.json.JSONObject(prefs.getString("daily_track_seconds", "{}") ?: "{}")
+        }.getOrDefault(org.json.JSONObject())
+        val tracksForDay = runCatching { dailyTracks.optJSONObject(dayKey) ?: org.json.JSONObject() }
+            .getOrDefault(org.json.JSONObject())
+        val title = trackTitle.trim().takeIf { it.isNotBlank() && it != "Melodify" }
+        if (title != null) {
+            tracksForDay.put(title, (tracksForDay.optInt(title, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
+            dailyTracks.put(dayKey, tracksForDay)
+        }
+        prefs.edit()
+            .putString("daily_seconds", daily.toString())
+            .putString("daily_track_seconds", dailyTracks.toString())
+            .apply()
     }
     private val sleepTimerRunnable = Runnable {
         sleepTimerEndAtMillis = 0L
