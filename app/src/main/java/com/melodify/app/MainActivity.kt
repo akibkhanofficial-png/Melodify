@@ -3724,6 +3724,19 @@ class MainActivity : Activity() {
 
     private fun playlistStorageKey(name: String) = "playlist_" + name.trim().lowercase(java.util.Locale.ROOT)
 
+    private fun getPlaylistCoverUrl(name: String): String? =
+        getSharedPreferences("melodify_library", MODE_PRIVATE)
+            .getString("playlist_cover_" + playlistStorageKey(name), null)
+            ?.takeIf { it.isNotBlank() }
+
+    private fun setPlaylistCoverUrl(name: String, url: String?) {
+        val prefs = getSharedPreferences("melodify_library", MODE_PRIVATE)
+        val key = "playlist_cover_" + playlistStorageKey(name)
+        prefs.edit().apply {
+            if (url.isNullOrBlank()) remove(key) else putString(key, url)
+        }.apply()
+    }
+
     private fun getPinnedPlaylistNames(): Set<String> =
         getSharedPreferences("melodify_library", MODE_PRIVATE).getStringSet("pinned_playlist_names", emptySet())?.toSet() ?: emptySet()
 
@@ -3768,6 +3781,7 @@ class MainActivity : Activity() {
             val row = trackResultRow(track.title, track.artist, "", track.source, "", track.artworkUrl) { queueTracks.clear(); queueTracks.addAll(tracks); playQueuedTrack(track) }
             row.setOnLongClickListener {
                 val options = buildList {
+                    add("Set as playlist cover")
                     if (index > 0) add("Move up")
                     if (index < tracks.lastIndex) add("Move down")
                     add("Remove from playlist")
@@ -3778,6 +3792,12 @@ class MainActivity : Activity() {
                     val currentIndex = updated.indexOfFirst { it.streamUrl == track.streamUrl }
                     if (currentIndex < 0) return@setItems
                     when (selected) {
+                        "Set as playlist cover" -> {
+                            setPlaylistCoverUrl(name, track.artworkUrl)
+                            Toast.makeText(this, if (track.artworkUrl.isNullOrBlank()) "This song has no cover artwork" else "Playlist cover updated", Toast.LENGTH_SHORT).show()
+                            detailDialog?.dismiss()
+                            showLibraryPlaylistDetail(name)
+                        }
                         "Move up" -> if (currentIndex > 0) {
                             val item = updated.removeAt(currentIndex)
                             updated.add(currentIndex - 1, item)
@@ -4101,14 +4121,23 @@ class MainActivity : Activity() {
                             clipToOutline = true
                             contentDescription = "Artwork collage for playlist $name"
                         }
-                        val playlistCovers = tracks.mapNotNull { it.artworkUrl?.takeIf(String::isNotBlank) }.distinct().take(3)
-                        if (playlistCovers.isEmpty()) {
-                            cover.addView(TextView(this).apply {
-                                text = "♫"; textSize = 25f; gravity = Gravity.CENTER
-                                setTextColor(primary)
-                            }, android.widget.FrameLayout.LayoutParams(-1, -1))
+                        val customPlaylistCover = getPlaylistCoverUrl(name)
+                        if (!customPlaylistCover.isNullOrBlank()) {
+                            val image = ImageView(this).apply {
+                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                loadArtwork(customPlaylistCover, this)
+                                contentDescription = "Custom cover for playlist $name"
+                            }
+                            cover.addView(image, android.widget.FrameLayout.LayoutParams(-1, -1))
                         } else {
-                            playlistCovers.forEachIndexed { coverIndex, artworkUrl ->
+                            val playlistCovers = tracks.mapNotNull { it.artworkUrl?.takeIf(String::isNotBlank) }.distinct().take(3)
+                            if (playlistCovers.isEmpty()) {
+                                cover.addView(TextView(this).apply {
+                                    text = "♫"; textSize = 25f; gravity = Gravity.CENTER
+                                    setTextColor(primary)
+                                }, android.widget.FrameLayout.LayoutParams(-1, -1))
+                            } else {
+                                playlistCovers.forEachIndexed { coverIndex, artworkUrl ->
                                 val image = ImageView(this).apply {
                                     scaleType = ImageView.ScaleType.CENTER_CROP
                                     clipToOutline = true
@@ -4121,6 +4150,7 @@ class MainActivity : Activity() {
                                     leftMargin = when (coverIndex) { 0 -> -dp(10); 1 -> 0; else -> dp(10) }
                                 }
                                 cover.addView(image, params)
+                                }
                             }
                         }
                         row.addView(cover, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(12) })
