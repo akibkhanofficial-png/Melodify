@@ -2991,6 +2991,7 @@ class MainActivity : Activity() {
                     fallbackRetryAttempted = false
                     currentArtworkUrl = track.artworkUrl
                     artworkLookupKey = null
+                    PlaybackNotificationService.trackLyric = ""
                     PlaybackNotificationService.trackTitle = track.title
                     PlaybackNotificationService.trackArtist = track.artist
                     PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
@@ -3084,7 +3085,8 @@ class MainActivity : Activity() {
         currentArtworkUrl = track.artworkUrl
         PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
         if (track.artworkUrl.isNullOrBlank()) resolveCurrentTrackArtwork(track)
-        PlaybackNotificationService.trackTitle = track.title
+        PlaybackNotificationService.trackLyric = ""
+                    PlaybackNotificationService.trackTitle = track.title
         PlaybackNotificationService.trackArtist = track.artist
         saveRecentlyPlayed(track)
         nowPlayingLabel = "Preparing full track: $currentTrackTitle"
@@ -5393,6 +5395,11 @@ class MainActivity : Activity() {
         }
         if (active == activeSyncedLyricIndex) return
         activeSyncedLyricIndex = active
+        val notificationLyric = syncedLyricViews.getOrNull(active)?.text?.toString().orEmpty()
+        if (PlaybackNotificationService.trackLyric != notificationLyric) {
+            PlaybackNotificationService.trackLyric = notificationLyric
+            updatePlaybackNotification()
+        }
         syncedLyricViews.forEachIndexed { index, line ->
             val selected = index == active
             line.setTextColor(if (selected) accent else muted)
