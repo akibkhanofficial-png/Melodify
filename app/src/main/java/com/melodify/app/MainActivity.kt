@@ -722,7 +722,7 @@ class MainActivity : Activity() {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = rounded(Color.rgb(30, 30, 32), 14)
                     clipToOutline = true
-                    track.artworkUrl?.let { loadArtwork(it, this) }
+                    loadTrackArtwork(track, this)
                     contentDescription = "Album artwork for ${track.title}"
                 }
                 recentCard.addView(recentCover, LinearLayout.LayoutParams(dp(108), dp(108)))
@@ -984,7 +984,7 @@ class MainActivity : Activity() {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = rounded(Color.rgb(43, 39, 31), 14)
                     clipToOutline = true
-                    track.artworkUrl?.let { loadArtwork(it, this) }
+                    loadTrackArtwork(track, this)
                     contentDescription = "Play ${track.title} by ${track.artist}"
                 }
                 tile.addView(art, LinearLayout.LayoutParams(dp(82), dp(82)))
@@ -1023,7 +1023,7 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(Color.rgb(30, 30, 32), 16)
             clipToOutline = true
-            track.artworkUrl?.let { loadArtwork(it, this) }
+            loadTrackArtwork(track, this)
             contentDescription = "Album artwork for ${track.title}"
         }
         card.addView(cover, LinearLayout.LayoutParams(-1, dp(cardWidthDp)))
@@ -1053,7 +1053,7 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(Color.rgb(30, 30, 32), 15)
             clipToOutline = true
-            track.artworkUrl?.let { loadArtwork(it, this) }
+            loadTrackArtwork(track, this)
             contentDescription = "Song cover"
         }
         row.addView(cover, LinearLayout.LayoutParams(dp(68), dp(68)).apply {
@@ -1129,7 +1129,7 @@ class MainActivity : Activity() {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     background = roundedGradient()
                     clipToOutline = true
-                    track.artworkUrl?.let { loadArtwork(it, this) }
+                    loadTrackArtwork(track, this)
                     contentDescription = "Album artwork"
                 }
                 recentCard.addView(cover, LinearLayout.LayoutParams(dp(66), dp(66)).apply {
@@ -2914,6 +2914,52 @@ class MainActivity : Activity() {
         while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
             BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 })
+    }
+
+    // Resolve missing artwork for library/home cards as well as the active player.
+    // Requests are deduplicated per title/artist and views are guarded against stale results.
+    private val artworkUrlLookupCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val artworkUrlLookupsInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun loadTrackArtwork(track: Track, target: ImageView) {
+        val directUrl = track.artworkUrl?.takeIf { it.startsWith("http") }
+        if (directUrl != null) {
+            loadArtwork(directUrl, target)
+            return
+        }
+        val key = (track.title.trim() + "|" + track.artist.trim()).lowercase(java.util.Locale.ROOT)
+        target.tag = "lookup:$key"
+        artworkUrlLookupCache[key]?.let { cachedUrl ->
+            loadArtwork(cachedUrl, target)
+            return
+        }
+        if (!artworkUrlLookupsInFlight.add(key)) return
+        artworkExecutor.execute {
+            val foundUrl = runCatching {
+                val query = URLEncoder.encode((track.title + " " + track.artist).trim(), "UTF-8")
+                val connection = URL("https://itunes.apple.com/search?term=$query&entity=song&limit=1")
+                    .openConnection() as HttpURLConnection
+                try {
+                    connection.connectTimeout = 7000
+                    connection.readTimeout = 7000
+                    connection.setRequestProperty("User-Agent", "Melodify/1.0")
+                    val json = connection.inputStream.bufferedReader().use { it.readText() }
+                    JSONObject(json).optJSONArray("results")?.optJSONObject(0)
+                        ?.optString("artworkUrl600")?.takeIf { it.startsWith("http") }
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
+            artworkUrlLookupsInFlight.remove(key)
+            if (!foundUrl.isNullOrBlank()) {
+                artworkUrlLookupCache[key] = foundUrl
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && target.tag == "lookup:$key") {
+                        loadArtwork(foundUrl, target)
+                    }
+                }
+            }
+        }
     }
 
     private fun loadArtwork(url: String, target: ImageView) {
