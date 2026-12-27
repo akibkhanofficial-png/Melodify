@@ -233,7 +233,45 @@ class MainActivity : Activity() {
         val key = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(now))
         val daily = runCatching { JSONObject(prefs.getString("daily_seconds", "{}") ?: "{}") }.getOrDefault(JSONObject())
         daily.put(key, (daily.optInt(key, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
-        prefs.edit().putString("daily_seconds", daily.toString()).apply()
+
+        // Keep per-track listening totals by day so the weekly recap can show
+        // genuinely listened-to favourites rather than just recently played songs.
+        val dailyTracks = runCatching {
+            JSONObject(prefs.getString("daily_track_seconds", "{}") ?: "{}")
+        }.getOrDefault(JSONObject())
+        val tracksForDay = runCatching { dailyTracks.optJSONObject(key) ?: JSONObject() }
+            .getOrDefault(JSONObject())
+        val trackName = currentTrackTitle.trim().takeIf { it.isNotBlank() && it != "Nothing playing" }
+        if (trackName != null) {
+            tracksForDay.put(trackName, (tracksForDay.optInt(trackName, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
+            dailyTracks.put(key, tracksForDay)
+        }
+        prefs.edit()
+            .putString("daily_seconds", daily.toString())
+            .putString("daily_track_seconds", dailyTracks.toString())
+            .apply()
+    }
+
+    private fun weeklyTopTracks(limit: Int = 3): List<Pair<String, Int>> {
+        val prefs = getSharedPreferences("melodify_listening_stats", MODE_PRIVATE)
+        val dailyTracks = runCatching {
+            JSONObject(prefs.getString("daily_track_seconds", "{}") ?: "{}")
+        }.getOrDefault(JSONObject())
+        val totals = linkedMapOf<String, Int>()
+        val calendar = java.util.Calendar.getInstance()
+        repeat(7) {
+            val key = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(calendar.time)
+            val tracks = dailyTracks.optJSONObject(key)
+            if (tracks != null) {
+                val names = tracks.keys()
+                while (names.hasNext()) {
+                    val name = names.next()
+                    totals[name] = (totals[name] ?: 0) + tracks.optInt(name, 0)
+                }
+            }
+            calendar.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        return totals.entries.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
     }
 
     private fun weeklyListeningSeconds(): Int {
@@ -3919,31 +3957,48 @@ class MainActivity : Activity() {
         val weeklyHours = weeklyMinutes / 60
         val weeklyRemainder = weeklyMinutes % 60
         val listeningSummary = if (weeklyHours > 0) weeklyHours.toString() + "h " + weeklyRemainder + "m" else weeklyMinutes.toString() + "m"
+        val topWeeklyTracks = weeklyTopTracks()
+        val topTrackLine = topWeeklyTracks.firstOrNull()?.first?.let { "Top track: $it" }
+            ?: "Your top tracks will appear as you listen"
         content.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             background = rounded(Color.rgb(25, 25, 29), 13)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(text("LISTENING THIS WEEK", 10f, secondary, true))
-                addView(text(listeningSummary, 21f, primary, true), margin(0, 3, 0, 0))
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(text("↗  Share recap", 11f, accent, true).apply {
-                isClickable = true
-                isFocusable = true
-                contentDescription = "Share your weekly listening recap"
-                setPadding(dp(8), dp(8), dp(2), dp(8))
-                setOnClickListener {
-                    val shareText = "My Melodify listening recap\n\nI listened for $listeningSummary in the last 7 days.\nMade with Melodify."
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "My weekly music recap")
-                        putExtra(Intent.EXTRA_TEXT, shareText)
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(text("LISTENING THIS WEEK", 10f, secondary, true))
+                    addView(text(listeningSummary, 21f, primary, true), margin(0, 3, 0, 0))
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(text("↗  Share recap", 11f, accent, true).apply {
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "Share your weekly listening recap"
+                    setPadding(dp(8), dp(8), dp(2), dp(8))
+                    setOnClickListener {
+                        val topTracksText = topWeeklyTracks.take(3).mapIndexed { index, entry ->
+                            "${index + 1}. ${entry.first}"
+                        }.joinToString("\n")
+                        val shareText = buildString {
+                            append("My Melodify listening recap\n\nI listened for $listeningSummary in the last 7 days.")
+                            if (topTracksText.isNotBlank()) append("\n\nMy top tracks:\n$topTracksText")
+                            append("\n\nMade with Melodify.")
+                        }
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "My weekly music recap")
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "Share listening recap"))
                     }
-                    startActivity(Intent.createChooser(shareIntent, "Share listening recap"))
-                }
+                })
             })
+            addView(text(topTrackLine, 12f, secondary, false), margin(0, 9, 0, 0))
+            topWeeklyTracks.drop(1).forEachIndexed { index, entry ->
+                addView(text("${index + 2}. ${entry.first}", 11f, secondary, false), margin(0, 4, 0, 0))
+            }
         }, margin(0, 0, 0, 14))
         content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false).apply {
             contentDescription = "Your library: playlists, favourites and listening history"
