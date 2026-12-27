@@ -3159,6 +3159,9 @@ class MainActivity : Activity() {
                         updatePlaybackNotification()
                     }
                 }
+                // Keep the inline YouTube results aligned with the newly active track.
+                // The player WebView can remain alive while Music/Video mode stays open.
+                if (videoModeEnabled) refreshVideoSearchForCurrentTrack()
                 // Always redraw after a media transition so every visible title/artist
                 // drops the previous track, even when the transition came from controls.
                 if (::page.isInitialized) uiHandler.post {
@@ -3213,6 +3216,18 @@ class MainActivity : Activity() {
         exoPlayer = created
         PlaybackNotificationService.sharedPlayer = created
         return created
+    }
+
+    private fun refreshVideoSearchForCurrentTrack() {
+        val videoView = playerVideoWebView ?: return
+        val artist = currentTrackForLibrary().artist
+        val query = URLEncoder.encode("$currentTrackTitle $artist".trim(), "UTF-8")
+            .replace("+", "%20")
+        videoView.post {
+            if (playerVideoWebView === videoView && videoModeEnabled) {
+                videoView.loadUrl("https://m.youtube.com/results?search_query=$query")
+            }
+        }
     }
 
     private fun updatePlaybackNotification() {
