@@ -355,7 +355,30 @@ class PlaybackNotificationService : Service() {
                     instanceFollowRedirects = true
                 }
                 try {
-                    connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    connection.inputStream.use { input ->
+                        // Notification artwork is displayed as a small square. Bound the
+                        // download and decode near its display size instead of retaining
+                        // a potentially huge provider image in memory.
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var totalBytes = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            totalBytes += count
+                            if (totalBytes > 8 * 1024 * 1024) throw java.io.IOException("Artwork image exceeds 8 MB")
+                            output.write(buffer, 0, count)
+                        }
+                        val imageBytes = output.toByteArray()
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds)
+                        var sampleSize = 1
+                        while (bounds.outWidth / sampleSize > 512 || bounds.outHeight / sampleSize > 512) {
+                            sampleSize *= 2
+                        }
+                        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                        BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, options)
+                    }
                 } finally {
                     connection.disconnect()
                 }
