@@ -96,9 +96,16 @@ class PlaybackNotificationService : Service() {
         }.getOrDefault(org.json.JSONObject())
         val tracksForDay = runCatching { dailyTracks.optJSONObject(dayKey) ?: org.json.JSONObject() }
             .getOrDefault(org.json.JSONObject())
+        // Include artist in the recap key so identically titled songs stay distinct.
         val title = trackTitle.trim().takeIf { it.isNotBlank() && it != "Melodify" }
-        if (title != null) {
-            tracksForDay.put(title, (tracksForDay.optInt(title, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
+        val artist = trackArtist.trim().takeIf { it.isNotBlank() && it != "Unknown artist" }
+        val trackKey = when {
+            title == null -> null
+            artist == null -> title
+            else -> "$title — $artist"
+        }
+        if (trackKey != null) {
+            tracksForDay.put(trackKey, (tracksForDay.optInt(trackKey, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
             dailyTracks.put(dayKey, tracksForDay)
         }
         prefs.edit()
