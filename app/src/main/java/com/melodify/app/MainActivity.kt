@@ -3711,9 +3711,23 @@ class MainActivity : Activity() {
         }
         playerVideoWebView = null
         // Playback is owned by the foreground service and survives Activity destruction.
-        runCatching { bassBoost?.release(); equalizer?.release(); audioVisualizer?.release() }
+        // Release every Activity-owned native audio effect; leaving these attached can
+        // retain the old audio session/effect slots after the screen is destroyed.
+        runCatching {
+            bassBoost?.release()
+            equalizer?.release()
+            loudnessEnhancer?.release()
+            virtualizer?.release()
+            presetReverb?.release()
+            environmentalReverb?.release()
+            audioVisualizer?.release()
+        }
         bassBoost = null
         equalizer = null
+        loudnessEnhancer = null
+        virtualizer = null
+        presetReverb = null
+        environmentalReverb = null
         audioVisualizer = null
         visualizerSessionId = 0
         super.onDestroy()
