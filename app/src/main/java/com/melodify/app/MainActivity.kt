@@ -3854,7 +3854,19 @@ class MainActivity : Activity() {
                 android.app.AlertDialog.Builder(this).setTitle(track.title).setItems(options) { _, which ->
                     val selected = options[which]
                     val updated = collectionTracks(playlistStorageKey(name)).toMutableList()
-                    val currentIndex = updated.indexOfFirst { it.streamUrl == track.streamUrl }
+                    // Prefer the row's original position so duplicate copies of the same
+                    // stream URL can still be reordered or removed independently.
+                    val currentIndex = if (index in updated.indices &&
+                        updated[index].streamUrl == track.streamUrl &&
+                        updated[index].title == track.title &&
+                        updated[index].artist == track.artist) {
+                        index
+                    } else {
+                        updated.indexOfFirst {
+                            it.streamUrl == track.streamUrl &&
+                                it.title == track.title && it.artist == track.artist
+                        }
+                    }
                     if (currentIndex < 0) return@setItems
                     when (selected) {
                         "Set as playlist cover" -> {
@@ -3888,7 +3900,8 @@ class MainActivity : Activity() {
                             .setMessage("Remove " + track.title + " from " + name + "?")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Remove") { _, _ ->
-                                updated.removeAll { it.streamUrl == track.streamUrl }
+                                // Remove only the selected row, not every duplicate URL.
+                                if (currentIndex in updated.indices) updated.removeAt(currentIndex)
                                 saveCollection(playlistStorageKey(name), updated)
                                 Toast.makeText(this, "Removed from " + name, Toast.LENGTH_SHORT).show()
                                 detailDialog?.dismiss()
