@@ -412,6 +412,10 @@ class PlaybackNotificationService : Service() {
                 if (trackArtworkUrl == imageUrl && artworkUrlLoading == imageUrl && bitmap != null) {
                     notificationArtwork = bitmap
                     refreshNotification()
+                } else {
+                    // A track may change (or the service may stop) while the image
+                    // is downloading. Discard decoded bitmaps that can no longer be used.
+                    bitmap?.takeIf { !it.isRecycled }?.recycle()
                 }
             }
         }.start()
