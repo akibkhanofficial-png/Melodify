@@ -108,10 +108,35 @@ class PlaybackNotificationService : Service() {
             tracksForDay.put(trackKey, (tracksForDay.optInt(trackKey, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
             dailyTracks.put(dayKey, tracksForDay)
         }
-        prefs.edit()
+        val statsEditor = prefs.edit()
             .putString("daily_seconds", daily.toString())
             .putString("daily_track_seconds", dailyTracks.toString())
-            .apply()
+        // Keep the local recap store bounded. Weekly summaries only need recent
+        // entries, while a 30-day window leaves room for useful history extensions.
+        if (prefs.getString("last_stats_prune_day", null) != dayKey) {
+            val cutoffCalendar = java.util.Calendar.getInstance().apply {
+                timeInMillis = now
+                add(java.util.Calendar.DAY_OF_YEAR, -30)
+            }
+            val cutoffKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+                .format(cutoffCalendar.time)
+            fun removeOldDays(json: org.json.JSONObject) {
+                val iterator = json.keys()
+                val expired = mutableListOf<String>()
+                while (iterator.hasNext()) {
+                    val storedDay = iterator.next()
+                    if (storedDay.length == 10 && storedDay < cutoffKey) expired.add(storedDay)
+                }
+                expired.forEach(json::remove)
+            }
+            removeOldDays(daily)
+            removeOldDays(dailyTracks)
+            statsEditor
+                .putString("daily_seconds", daily.toString())
+                .putString("daily_track_seconds", dailyTracks.toString())
+                .putString("last_stats_prune_day", dayKey)
+        }
+        statsEditor.apply()
     }
     private val sleepTimerRunnable = Runnable {
         sleepTimerEndAtMillis = 0L
