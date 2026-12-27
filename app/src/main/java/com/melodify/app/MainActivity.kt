@@ -2322,6 +2322,7 @@ class MainActivity : Activity() {
             else -> filter
         }
         if (!jioSaavnEnabled) {
+            results.removeAllViews()
             appendOfflineSearchResults(term, results, normalizedFilter)
             if (audiusEnabled && requestId == catalogSearchRequestId && results.isAttachedToWindow) {
                 searchAudiusCatalog(term, results, normalizedFilter, requestId)
