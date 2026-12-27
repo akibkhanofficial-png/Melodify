@@ -3801,6 +3801,7 @@ class MainActivity : Activity() {
             row.setOnLongClickListener {
                 val options = buildList {
                     add("Set as playlist cover")
+                    if (getPlaylistCoverUrl(name) != null) add("Reset playlist cover")
                     if (index > 0) add("Move up")
                     if (index < tracks.lastIndex) add("Move down")
                     add("Remove from playlist")
@@ -3814,6 +3815,12 @@ class MainActivity : Activity() {
                         "Set as playlist cover" -> {
                             setPlaylistCoverUrl(name, track.artworkUrl)
                             Toast.makeText(this, if (track.artworkUrl.isNullOrBlank()) "This song has no cover artwork" else "Playlist cover updated", Toast.LENGTH_SHORT).show()
+                            detailDialog?.dismiss()
+                            showLibraryPlaylistDetail(name)
+                        }
+                        "Reset playlist cover" -> {
+                            setPlaylistCoverUrl(name, null)
+                            Toast.makeText(this, "Playlist cover reset to default", Toast.LENGTH_SHORT).show()
                             detailDialog?.dismiss()
                             showLibraryPlaylistDetail(name)
                         }
