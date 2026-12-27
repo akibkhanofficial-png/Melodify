@@ -3337,9 +3337,20 @@ class MainActivity : Activity() {
                 syncEqNodesToDevice()
                 applyParametricEqToDevice()
             }
-            if (loudnessEnabled && android.os.Build.VERSION.SDK_INT >= 19) loudnessEnhancer = LoudnessEnhancer(sessionId).apply { setTargetGain(loudnessBoostDb * 100); enabled = true }
-            if (eightDAudioEnabled || spatialAudioEnabled) virtualizer = Virtualizer(0, sessionId).apply { setStrength((spatialDepth * 10).toShort()); enabled = true }
-            if (reverbEnabled) environmentalReverb = EnvironmentalReverb(0, sessionId).apply {
+            // Avoid native effects that are toggled on but configured for zero processing.
+            if (loudnessEnabled && loudnessBoostDb > 0 && android.os.Build.VERSION.SDK_INT >= 19) {
+                loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
+                    setTargetGain(loudnessBoostDb * 100)
+                    enabled = true
+                }
+            }
+            if ((eightDAudioEnabled || spatialAudioEnabled) && spatialDepth > 0) {
+                virtualizer = Virtualizer(0, sessionId).apply {
+                    setStrength((spatialDepth * 10).coerceIn(0, 1000).toShort())
+                    enabled = true
+                }
+            }
+            if (reverbEnabled && roomReverb > 0) environmentalReverb = EnvironmentalReverb(0, sessionId).apply {
                 val roomLevelMb = (-9000 + roomReverb * 90).toShort()
                 setRoomLevel(roomLevelMb)
                 setRoomHFLevel((roomLevelMb * 0.7f).toInt().toShort())
