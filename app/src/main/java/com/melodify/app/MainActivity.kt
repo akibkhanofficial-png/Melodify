@@ -3757,7 +3757,15 @@ class MainActivity : Activity() {
                         val newName = field.text.toString().trim()
                         if (newName.isBlank()) Toast.makeText(this, "Enter a playlist name", Toast.LENGTH_SHORT).show()
                         else if (newName != name && getPlaylistNames().any { it.equals(newName, ignoreCase = true) }) Toast.makeText(this, "Playlist already exists", Toast.LENGTH_SHORT).show()
-                        else if (newName != name) { saveCollection(playlistStorageKey(newName), tracks); deletePlaylist(name); savePlaylistNames(getPlaylistNames() + newName); if (currentTab == "LIBRARY") render("LIBRARY"); Toast.makeText(this, "Playlist renamed", Toast.LENGTH_SHORT).show() }
+                        else if (newName != name) {
+                            val wasPinned = getPinnedPlaylistNames().any { it.equals(name, ignoreCase = true) }
+                            saveCollection(playlistStorageKey(newName), tracks)
+                            deletePlaylist(name)
+                            savePlaylistNames(getPlaylistNames() + newName)
+                            if (wasPinned) setPlaylistPinned(newName, true)
+                            if (currentTab == "LIBRARY") render("LIBRARY")
+                            Toast.makeText(this, "Playlist renamed", Toast.LENGTH_SHORT).show()
+                        }
                     }.show()
                 }
                 "Delete playlist" -> android.app.AlertDialog.Builder(this).setTitle("Delete " + name + "?").setMessage("This removes the playlist from your library.").setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ -> deletePlaylist(name); if (currentTab == "LIBRARY") render("LIBRARY"); Toast.makeText(this, "Playlist deleted", Toast.LENGTH_SHORT).show() }.show()
@@ -3768,6 +3776,7 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("melodify_library", MODE_PRIVATE)
         val names = getPlaylistNames().filterNot { it.equals(name, ignoreCase = true) }
         prefs.edit().remove(playlistStorageKey(name)).apply()
+        setPlaylistPinned(name, false)
         savePlaylistNames(names)
     }
 
