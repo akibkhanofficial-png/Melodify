@@ -3308,9 +3308,13 @@ class MainActivity : Activity() {
             virtualizer?.release()
             presetReverb?.release()
             environmentalReverb?.release()
-            bassBoost = BassBoost(0, sessionId).apply {
+            // Avoid attaching a native BassBoost effect when its configured strength is zero.
+            // This keeps the audio session free of inactive effects on devices with limited effect slots.
+            bassBoost = if (bassStrength > 0) BassBoost(0, sessionId).apply {
+                setStrength(bassStrength.coerceIn(0, 1000).toShort())
                 enabled = true
-                setStrength(bassStrength.toShort())
+            } else {
+                null
             }
             equalizer = Equalizer(0, sessionId).apply {
                 enabled = eqEnabled
