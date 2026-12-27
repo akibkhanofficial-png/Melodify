@@ -3855,7 +3855,9 @@ class MainActivity : Activity() {
                         else if (newName != name && getPlaylistNames().any { it.equals(newName, ignoreCase = true) }) Toast.makeText(this, "Playlist already exists", Toast.LENGTH_SHORT).show()
                         else if (newName != name) {
                             val wasPinned = getPinnedPlaylistNames().any { it.equals(name, ignoreCase = true) }
+                            val previousCover = getPlaylistCoverUrl(name)
                             saveCollection(playlistStorageKey(newName), tracks)
+                            if (!previousCover.isNullOrBlank()) setPlaylistCoverUrl(newName, previousCover)
                             deletePlaylist(name)
                             savePlaylistNames(getPlaylistNames() + newName)
                             if (wasPinned) setPlaylistPinned(newName, true)
@@ -3871,7 +3873,10 @@ class MainActivity : Activity() {
     private fun deletePlaylist(name: String) {
         val prefs = getSharedPreferences("melodify_library", MODE_PRIVATE)
         val names = getPlaylistNames().filterNot { it.equals(name, ignoreCase = true) }
-        prefs.edit().remove(playlistStorageKey(name)).apply()
+        prefs.edit()
+            .remove(playlistStorageKey(name))
+            .remove("playlist_cover_" + playlistStorageKey(name))
+            .apply()
         setPlaylistPinned(name, false)
         savePlaylistNames(names)
     }
