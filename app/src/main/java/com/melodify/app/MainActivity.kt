@@ -2926,6 +2926,9 @@ class MainActivity : Activity() {
         artworkExecutor.execute {
             val bitmap = runCatching {
                 val cacheFile = artworkCacheFile(url)
+                // Also prune old cache files when serving a cache hit, so users
+                // who rarely download new covers still get the storage bound.
+                trimArtworkDiskCache(cacheFile.parentFile ?: cacheDir)
                 val bytes = if (cacheFile.exists() && cacheFile.length() in 1..(8L * 1024 * 1024)) {
                     cacheFile.setLastModified(System.currentTimeMillis())
                     cacheFile.readBytes()
