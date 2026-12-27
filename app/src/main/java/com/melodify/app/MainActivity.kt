@@ -213,45 +213,6 @@ class MainActivity : Activity() {
         EqNode(8000, 2f, 1.4f, "Peak"), EqNode(16000, 1f, 1.4f, "Peak")
     )
     private var selectedEqNode = 0
-    private var lastListeningStatsTickMs = 0L
-    private var listeningRemainderMs = 0L
-    private fun recordListeningTime(isPlaying: Boolean) {
-        val now = System.currentTimeMillis()
-        val previous = lastListeningStatsTickMs
-        lastListeningStatsTickMs = now
-        if (!isPlaying) {
-            listeningRemainderMs = 0L
-            return
-        }
-        if (previous <= 0L) return
-        val elapsedMs = (now - previous).coerceIn(0L, 1500L)
-        val accumulatedMs = listeningRemainderMs + elapsedMs
-        val elapsedSeconds = (accumulatedMs / 1000L).toInt()
-        listeningRemainderMs = accumulatedMs % 1000L
-        if (elapsedSeconds <= 0) return
-        val prefs = getSharedPreferences("melodify_listening_stats", MODE_PRIVATE)
-        val key = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(now))
-        val daily = runCatching { JSONObject(prefs.getString("daily_seconds", "{}") ?: "{}") }.getOrDefault(JSONObject())
-        daily.put(key, (daily.optInt(key, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
-
-        // Keep per-track listening totals by day so the weekly recap can show
-        // genuinely listened-to favourites rather than just recently played songs.
-        val dailyTracks = runCatching {
-            JSONObject(prefs.getString("daily_track_seconds", "{}") ?: "{}")
-        }.getOrDefault(JSONObject())
-        val tracksForDay = runCatching { dailyTracks.optJSONObject(key) ?: JSONObject() }
-            .getOrDefault(JSONObject())
-        val trackName = currentTrackTitle.trim().takeIf { it.isNotBlank() && it != "Nothing playing" }
-        if (trackName != null) {
-            tracksForDay.put(trackName, (tracksForDay.optInt(trackName, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
-            dailyTracks.put(key, tracksForDay)
-        }
-        prefs.edit()
-            .putString("daily_seconds", daily.toString())
-            .putString("daily_track_seconds", dailyTracks.toString())
-            .apply()
-    }
-
     private fun weeklyTopTracks(limit: Int = 3): List<Pair<String, Int>> {
         val prefs = getSharedPreferences("melodify_listening_stats", MODE_PRIVATE)
         val dailyTracks = runCatching {
