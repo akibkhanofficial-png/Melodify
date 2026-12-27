@@ -2871,8 +2871,10 @@ class MainActivity : Activity() {
     }
 
     private fun decodeArtwork(bytes: ByteArray): Bitmap? {
+        if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
@@ -2903,15 +2905,28 @@ class MainActivity : Activity() {
         artworkExecutor.execute {
             val bitmap = runCatching {
                 val cacheFile = artworkCacheFile(url)
-                val bytes = if (cacheFile.exists() && cacheFile.length() > 0L) {
+                val bytes = if (cacheFile.exists() && cacheFile.length() in 1..(8L * 1024 * 1024)) {
                     cacheFile.readBytes()
                 } else {
+                    if (cacheFile.exists()) cacheFile.delete()
                     val connection = URL(url).openConnection() as HttpURLConnection
                     val downloaded = try {
                         connection.connectTimeout = 8000
                         connection.readTimeout = 10000
                         connection.setRequestProperty("User-Agent", "Mozilla/5.0")
-                        connection.inputStream.use { it.readBytes() }
+                        connection.inputStream.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > 8 * 1024 * 1024) throw java.io.IOException("Artwork image exceeds 8 MB")
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
                     } finally {
                         connection.disconnect()
                     }
