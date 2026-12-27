@@ -5719,7 +5719,8 @@ class MainActivity : Activity() {
             val selected = index == active
             line.setTextColor(if (selected) accent else muted)
             line.setTypeface(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            line.textSize = if (selected) 17f else 14f
+            // Keep a stable text size while highlighting: resizing every active line
+            // forces repeated layout passes and can make lyric scrolling look soft.
             line.alpha = if (selected) 1f else 0.72f
         }
         if (active >= 0) {
