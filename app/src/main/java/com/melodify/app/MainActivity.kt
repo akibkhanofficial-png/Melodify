@@ -2876,6 +2876,21 @@ class MainActivity : Activity() {
         return File(directory, "$digest.img")
     }
 
+    // Keep the disk artwork cache bounded; least-recently-used files are
+    // removed first, while the in-memory cache remains independent.
+    @Synchronized
+    private fun trimArtworkDiskCache(directory: File) {
+        val files = directory.listFiles()?.filter { it.isFile } ?: return
+        var totalBytes = files.sumOf { it.length() }
+        val maxBytes = 64L * 1024 * 1024
+        if (totalBytes <= maxBytes) return
+        for (file in files.sortedBy { it.lastModified() }) {
+            if (totalBytes <= maxBytes) break
+            val size = file.length()
+            if (file.delete()) totalBytes -= size
+        }
+    }
+
     private fun decodeArtwork(bytes: ByteArray): Bitmap? {
         if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -2912,6 +2927,7 @@ class MainActivity : Activity() {
             val bitmap = runCatching {
                 val cacheFile = artworkCacheFile(url)
                 val bytes = if (cacheFile.exists() && cacheFile.length() in 1..(8L * 1024 * 1024)) {
+                    cacheFile.setLastModified(System.currentTimeMillis())
                     cacheFile.readBytes()
                 } else {
                     if (cacheFile.exists()) cacheFile.delete()
@@ -2936,7 +2952,10 @@ class MainActivity : Activity() {
                     } finally {
                         connection.disconnect()
                     }
-                    runCatching { FileOutputStream(cacheFile).use { it.write(downloaded) } }
+                    runCatching {
+                        FileOutputStream(cacheFile).use { it.write(downloaded) }
+                        trimArtworkDiskCache(cacheFile.parentFile ?: cacheDir)
+                    }
                     downloaded
                 }
                 decodeArtwork(bytes)
