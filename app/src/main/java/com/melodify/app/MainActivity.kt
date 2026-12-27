@@ -68,7 +68,9 @@ import java.net.URLEncoder
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
 @UnstableApi
@@ -81,6 +83,9 @@ class MainActivity : Activity() {
     }
     private val artworkExecutor = Executors.newFixedThreadPool(3)
     private val artworkLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
+    // Every ImageView waiting for the same URL receives the completed bitmap.
+    // Without this fan-out, only the first screen requesting a cover was updated.
+    private val artworkPendingTargets = ConcurrentHashMap<String, CopyOnWriteArrayList<WeakReference<ImageView>>>()
 
     private var bg = Color.rgb(12, 14, 25)
     private var panel = Color.rgb(25, 29, 46)
@@ -2862,7 +2867,7 @@ class MainActivity : Activity() {
         var sample = 1
         while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) sample *= 2
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-            BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
+            BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 })
     }
 
     private fun loadArtwork(url: String, target: ImageView) {
@@ -2871,17 +2876,31 @@ class MainActivity : Activity() {
             target.setImageBitmap(cached)
             return
         }
-        if (!artworkLoadsInFlight.add(url)) return
+
+        // Register every view before checking the in-flight request. Previously,
+        // a second view requesting the same URL returned early and stayed blank.
+        val waiting = artworkPendingTargets.computeIfAbsent(url) {
+            CopyOnWriteArrayList<WeakReference<ImageView>>()
+        }
+        waiting.add(WeakReference(target))
+        if (!artworkLoadsInFlight.add(url)) {
+            // The first request may have completed between the cache check and registration.
+            artworkMemoryCache.get(url)?.let { cached ->
+                if (target.tag == url) target.setImageBitmap(cached)
+            }
+            return
+        }
+
         artworkExecutor.execute {
-            var bitmap = runCatching {
+            val bitmap = runCatching {
                 val cacheFile = artworkCacheFile(url)
                 val bytes = if (cacheFile.exists() && cacheFile.length() > 0L) {
                     cacheFile.readBytes()
                 } else {
                     val connection = URL(url).openConnection() as HttpURLConnection
                     val downloaded = try {
-                        connection.connectTimeout = 5000
-                        connection.readTimeout = 7000
+                        connection.connectTimeout = 8000
+                        connection.readTimeout = 10000
                         connection.setRequestProperty("User-Agent", "Mozilla/5.0")
                         connection.inputStream.use { it.readBytes() }
                     } finally {
@@ -2892,19 +2911,27 @@ class MainActivity : Activity() {
                 }
                 decodeArtwork(bytes)
             }.getOrNull()
+
+            if (bitmap != null) artworkMemoryCache.put(url, bitmap)
+            val targets = artworkPendingTargets.remove(url)?.mapNotNull { it.get() }.orEmpty()
             artworkLoadsInFlight.remove(url)
+
             if (bitmap != null) {
-                artworkMemoryCache.put(url, bitmap)
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed && target.tag == url) {
-                        val previous = target.drawable ?: android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-                        val next = android.graphics.drawable.BitmapDrawable(resources, bitmap)
-                        val crossfade = android.graphics.drawable.TransitionDrawable(arrayOf(previous, next))
-                            .apply { isCrossFadeEnabled = true }
-                        target.setImageDrawable(crossfade)
-                        crossfade.startTransition(140)
+                    if (!isFinishing && !isDestroyed) {
+                        targets.forEach { imageView ->
+                            if (imageView.tag == url) {
+                                val previous = imageView.drawable
+                                    ?: android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+                                val next = android.graphics.drawable.BitmapDrawable(resources, bitmap)
+                                val crossfade = android.graphics.drawable.TransitionDrawable(arrayOf(previous, next))
+                                    .apply { isCrossFadeEnabled = true }
+                                imageView.setImageDrawable(crossfade)
+                                crossfade.startTransition(140)
+                            }
+                        }
+                        if (dynamicThemeEnabled) applyDynamicAccent(bitmap)
                     }
-                    if (!isFinishing && !isDestroyed && dynamicThemeEnabled) applyDynamicAccent(bitmap)
                 }
             }
         }
