@@ -3111,8 +3111,12 @@ class MainActivity : Activity() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 // Use the transitioned MediaItem ID as the source of truth. The player index
                 // can briefly be stale during notification/lock-screen skip actions.
-                val transitionedIndex = mediaItem?.mediaId?.toIntOrNull()
-                val index = transitionedIndex ?: exoPlayer?.currentMediaItemIndex ?: -1
+                val playerIndex = exoPlayer?.currentMediaItemIndex ?: -1
+                val mediaIdIndex = mediaItem?.mediaId?.toIntOrNull() ?: -1
+                // Prefer the media item's queue ID only when it still points at a
+                // valid track; otherwise use ExoPlayer's live index. An invalid/stale
+                // ID must never leave the previous song title on screen.
+                val index = if (mediaIdIndex in activeQueueTracks.indices) mediaIdIndex else playerIndex
                 if (index in activeQueueTracks.indices) {
                     currentQueueIndex = index
                     val track = activeQueueTracks[index]
@@ -3126,14 +3130,29 @@ class MainActivity : Activity() {
                     PlaybackNotificationService.trackTitle = track.title
                     PlaybackNotificationService.trackArtist = track.artist
                     PlaybackNotificationService.trackArtworkUrl = track.artworkUrl
-                    nowPlayingLabel = "Playing: $currentTrackTitle"
+                    nowPlayingLabel = if (exoPlayer?.playWhenReady == true) "Playing: $currentTrackTitle" else "Paused: $currentTrackTitle"
                     if (track.artworkUrl.isNullOrBlank()) resolveCurrentTrackArtwork(track)
                     updatePlaybackNotification()
                     saveRecentlyPlayed(track)
-                    // Rebuild the visible player/mini-player after the metadata state is updated.
-                    if (::page.isInitialized) uiHandler.post {
-                        if (!isFinishing && !isDestroyed) render(currentTab)
+                } else {
+                    // For direct-stream/video items that are not in the music queue,
+                    // still replace stale metadata with the active media item's title.
+                    val activeTitle = mediaItem?.mediaMetadata?.title?.toString()
+                        ?.takeIf { it.isNotBlank() }
+                    if (activeTitle != null) {
+                        currentTrackTitle = activeTitle
+                        nowPlayingLabel = "Playing: $activeTitle"
+                        PlaybackNotificationService.trackTitle = activeTitle.substringBefore(" — ")
+                        PlaybackNotificationService.trackArtist = activeTitle.substringAfter(" — ", "Online stream")
+                        PlaybackNotificationService.trackArtworkUrl = null
+                        PlaybackNotificationService.trackLyric = ""
+                        updatePlaybackNotification()
                     }
+                }
+                // Always redraw after a media transition so every visible title/artist
+                // drops the previous track, even when the transition came from controls.
+                if (::page.isInitialized) uiHandler.post {
+                    if (!isFinishing && !isDestroyed) render(currentTab)
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
