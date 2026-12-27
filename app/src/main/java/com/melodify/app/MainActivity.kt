@@ -208,6 +208,34 @@ class MainActivity : Activity() {
         EqNode(8000, 2f, 1.4f, "Peak"), EqNode(16000, 1f, 1.4f, "Peak")
     )
     private var selectedEqNode = 0
+    private var lastListeningStatsTickMs = 0L
+    private fun recordListeningTime(isPlaying: Boolean) {
+        val now = System.currentTimeMillis()
+        val previous = lastListeningStatsTickMs
+        lastListeningStatsTickMs = now
+        if (!isPlaying || previous <= 0L) return
+        val elapsedSeconds = ((now - previous).coerceIn(0L, 1500L) / 1000L).toInt()
+        if (elapsedSeconds <= 0) return
+        val prefs = getSharedPreferences("melodify_listening_stats", MODE_PRIVATE)
+        val key = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(now))
+        val daily = runCatching { JSONObject(prefs.getString("daily_seconds", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        daily.put(key, (daily.optInt(key, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
+        prefs.edit().putString("daily_seconds", daily.toString()).apply()
+    }
+
+    private fun weeklyListeningSeconds(): Int {
+        val prefs = getSharedPreferences("melodify_listening_stats", MODE_PRIVATE)
+        val daily = runCatching { JSONObject(prefs.getString("daily_seconds", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val calendar = java.util.Calendar.getInstance()
+        var total = 0
+        repeat(7) {
+            val key = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(calendar.time)
+            total += daily.optInt(key, 0)
+            calendar.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        return total
+    }
+
     private val progressUpdater = object : Runnable {
         override fun run() {
             val player = exoPlayer
@@ -228,6 +256,7 @@ class MainActivity : Activity() {
                 miniProgressLabel?.text = timeText
                 nowPlayingProgressLabel?.text = timeText
                 updateSyncedLyricsHighlight(player.currentPosition)
+                recordListeningTime(player.isPlaying)
                 playPauseButton?.text = if (player.isPlaying) "Ⅱ" else "▶"
                 uiHandler.postDelayed(this, 500L)
             }
@@ -3816,7 +3845,24 @@ class MainActivity : Activity() {
                 if (index < 3) marginEnd = dp(7)
             })
         }
-        content.addView(overview, margin(0, 0, 0, 16))
+        content.addView(overview, margin(0, 0, 0, 10))
+        val weeklySeconds = weeklyListeningSeconds()
+        val weeklyMinutes = weeklySeconds / 60
+        val weeklyHours = weeklyMinutes / 60
+        val weeklyRemainder = weeklyMinutes % 60
+        val listeningSummary = if (weeklyHours > 0) weeklyHours.toString() + "h " + weeklyRemainder + "m" else weeklyMinutes.toString() + "m"
+        content.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(Color.rgb(25, 25, 29), 13)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text("LISTENING THIS WEEK", 10f, secondary, true))
+                addView(text(listeningSummary, 21f, primary, true), margin(0, 3, 0, 0))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(text("Last 7 days", 11f, secondary, false))
+        }, margin(0, 0, 0, 14))
         content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false).apply {
             contentDescription = "Your library: playlists, favourites and listening history"
         }, margin(0, 0, 0, 18))
