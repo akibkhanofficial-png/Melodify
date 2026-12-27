@@ -77,7 +77,13 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     // Artwork is cached in memory and on disk so covers reappear immediately on later launches.
     private val artworkMemoryCache by lazy {
-        object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt()) {
+        // Keep cover art from consuming an unbounded share of the app heap on
+        // devices with larger heap limits; the disk cache can refill evicted items.
+        val cacheKilobytes = minOf(
+            24 * 1024,
+            (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt()
+        ).coerceAtLeast(1024)
+        object : LruCache<String, Bitmap>(cacheKilobytes) {
             override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
         }
     }
