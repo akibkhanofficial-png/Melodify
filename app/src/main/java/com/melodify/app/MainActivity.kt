@@ -3648,9 +3648,24 @@ class MainActivity : Activity() {
 
     private fun playlistStorageKey(name: String) = "playlist_" + name.trim().lowercase(java.util.Locale.ROOT)
 
-    private fun getPlaylistNames(): List<String> =
-        getSharedPreferences("melodify_library", MODE_PRIVATE)
-            .getStringSet("playlist_names", emptySet())?.toList()?.sortedBy { it.lowercase(java.util.Locale.ROOT) } ?: emptyList()
+    private fun getPinnedPlaylistNames(): Set<String> =
+        getSharedPreferences("melodify_library", MODE_PRIVATE).getStringSet("pinned_playlist_names", emptySet())?.toSet() ?: emptySet()
+
+    private fun setPlaylistPinned(name: String, pinned: Boolean) {
+        val prefs = getSharedPreferences("melodify_library", MODE_PRIVATE)
+        val updated = getPinnedPlaylistNames().toMutableSet()
+        updated.removeAll { it.equals(name, ignoreCase = true) }
+        if (pinned) updated.add(name)
+        prefs.edit().putStringSet("pinned_playlist_names", updated).apply()
+    }
+
+    private fun getPlaylistNames(): List<String> {
+        val pinned = getPinnedPlaylistNames()
+        return getSharedPreferences("melodify_library", MODE_PRIVATE)
+            .getStringSet("playlist_names", emptySet())?.toList()
+            ?.sortedWith(compareBy<String> { name -> if (pinned.any { it.equals(name, ignoreCase = true) }) 0 else 1 }
+                .thenBy { it.lowercase(java.util.Locale.ROOT) }) ?: emptyList()
+    }
 
     private fun savePlaylistNames(names: Collection<String>) {
         getSharedPreferences("melodify_library", MODE_PRIVATE).edit()
@@ -3725,12 +3740,18 @@ class MainActivity : Activity() {
         detailDialog?.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
     }
     private fun showLibraryPlaylistActions(name: String, tracks: List<Track>) {
-        val actions = arrayOf("Play all", "Shuffle", "Rename playlist", "Delete playlist")
+        val pinned = getPinnedPlaylistNames().any { it.equals(name, ignoreCase = true) }
+        val actions = arrayOf("Play all", "Shuffle", if (pinned) "Unpin playlist" else "Pin to top", "Rename playlist", "Delete playlist")
         android.app.AlertDialog.Builder(this).setTitle(name).setItems(actions) { _, which ->
-            when (which) {
-                0 -> if (tracks.isNotEmpty()) { queueTracks.clear(); queueTracks.addAll(tracks); shuffleEnabled = false; playQueuedTrack(tracks.first()) } else Toast.makeText(this, "This playlist is empty", Toast.LENGTH_SHORT).show()
-                1 -> if (tracks.isNotEmpty()) { queueTracks.clear(); queueTracks.addAll(tracks.shuffled()); shuffleEnabled = true; playQueuedTrack(queueTracks.first()) } else Toast.makeText(this, "This playlist is empty", Toast.LENGTH_SHORT).show()
-                2 -> {
+            when (actions[which]) {
+                "Play all" -> if (tracks.isNotEmpty()) { queueTracks.clear(); queueTracks.addAll(tracks); shuffleEnabled = false; playQueuedTrack(tracks.first()) } else Toast.makeText(this, "This playlist is empty", Toast.LENGTH_SHORT).show()
+                "Shuffle" -> if (tracks.isNotEmpty()) { queueTracks.clear(); queueTracks.addAll(tracks.shuffled()); shuffleEnabled = true; playQueuedTrack(queueTracks.first()) } else Toast.makeText(this, "This playlist is empty", Toast.LENGTH_SHORT).show()
+                "Pin to top", "Unpin playlist" -> {
+                    setPlaylistPinned(name, !pinned)
+                    Toast.makeText(this, if (pinned) "Playlist unpinned" else "Playlist pinned to top", Toast.LENGTH_SHORT).show()
+                    if (currentTab == "LIBRARY") render("LIBRARY")
+                }
+                "Rename playlist" -> {
                     val field = EditText(this).apply { setText(name); setSingleLine(true); setPadding(dp(16), dp(10), dp(16), dp(10)) }
                     android.app.AlertDialog.Builder(this).setTitle("Rename playlist").setView(field).setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
                         val newName = field.text.toString().trim()
@@ -3739,7 +3760,7 @@ class MainActivity : Activity() {
                         else if (newName != name) { saveCollection(playlistStorageKey(newName), tracks); deletePlaylist(name); savePlaylistNames(getPlaylistNames() + newName); if (currentTab == "LIBRARY") render("LIBRARY"); Toast.makeText(this, "Playlist renamed", Toast.LENGTH_SHORT).show() }
                     }.show()
                 }
-                3 -> android.app.AlertDialog.Builder(this).setTitle("Delete " + name + "?").setMessage("This removes the playlist from your library.").setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ -> deletePlaylist(name); if (currentTab == "LIBRARY") render("LIBRARY"); Toast.makeText(this, "Playlist deleted", Toast.LENGTH_SHORT).show() }.show()
+                "Delete playlist" -> android.app.AlertDialog.Builder(this).setTitle("Delete " + name + "?").setMessage("This removes the playlist from your library.").setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ -> deletePlaylist(name); if (currentTab == "LIBRARY") render("LIBRARY"); Toast.makeText(this, "Playlist deleted", Toast.LENGTH_SHORT).show() }.show()
             }
         }.setNegativeButton("Cancel", null).show()
     }
