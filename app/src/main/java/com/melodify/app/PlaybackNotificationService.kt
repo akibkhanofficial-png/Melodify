@@ -109,6 +109,19 @@ class PlaybackNotificationService : Service() {
         }
         if (trackKey != null) {
             tracksForDay.put(trackKey, (tracksForDay.optInt(trackKey, 0) + elapsedSeconds).coerceAtMost(24 * 60 * 60))
+            // Keep the per-day recap compact on devices with very large libraries.
+            // The recap only displays the most-listened tracks, so retain the top 100.
+            if (tracksForDay.length() > 100) {
+                val rankedKeys = mutableListOf<Pair<String, Int>>()
+                val trackIterator = tracksForDay.keys()
+                while (trackIterator.hasNext()) {
+                    val key = trackIterator.next()
+                    rankedKeys.add(key to tracksForDay.optInt(key, 0))
+                }
+                rankedKeys.sortedBy { it.second }
+                    .take(rankedKeys.size - 100)
+                    .forEach { (key, _) -> tracksForDay.remove(key) }
+            }
             dailyTracks.put(dayKey, tracksForDay)
         }
         val statsEditor = prefs.edit()
