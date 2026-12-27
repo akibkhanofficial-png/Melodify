@@ -3216,15 +3216,38 @@ class MainActivity : Activity() {
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val player = exoPlayer
-                if (playbackState == Player.STATE_READY) {
-                    nowPlayingLabel = "Playing: $currentTrackTitle"
-                    // Keep READY transitions silent; playback diagnostics belong in logs,
-                    // not repeated user-facing toasts while browsing or changing tracks.
-                } else if (playbackState == Player.STATE_BUFFERING) {
-                    nowPlayingLabel = "Buffering..."
-                } else if (playbackState == Player.STATE_ENDED) {
-                    nowPlayingLabel = "Playback finished"
-                    Toast.makeText(this@MainActivity, "Playback ended.", Toast.LENGTH_SHORT).show()
+                when (playbackState) {
+                    Player.STATE_READY -> {
+                        // READY means the media is prepared, not necessarily audible.
+                        // Respect playWhenReady/isPlaying so a paused or suppressed player
+                        // is never reported as actively playing.
+                        nowPlayingLabel = when {
+                            player?.isPlaying == true -> "Playing: $currentTrackTitle"
+                            player?.playWhenReady == false -> "Paused: $currentTrackTitle"
+                            else -> "Ready: $currentTrackTitle"
+                        }
+                    }
+                    Player.STATE_BUFFERING -> nowPlayingLabel = "Buffering: $currentTrackTitle"
+                    Player.STATE_ENDED -> {
+                        nowPlayingLabel = "Playback finished"
+                        Toast.makeText(this@MainActivity, "Playback ended.", Toast.LENGTH_SHORT).show()
+                    }
+                    Player.STATE_IDLE -> {
+                        if (player?.mediaItemCount == 0) nowPlayingLabel = "No stream playing"
+                    }
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                // This callback also covers audio-focus suppression and play/pause
+                // changes that happen without a playback-state transition.
+                val player = exoPlayer
+                nowPlayingLabel = when {
+                    isPlaying -> "Playing: $currentTrackTitle"
+                    player?.playbackState == Player.STATE_BUFFERING -> "Buffering: $currentTrackTitle"
+                    player?.playbackState == Player.STATE_READY && player.playWhenReady -> "Ready: $currentTrackTitle"
+                    player?.mediaItemCount ?: 0 > 0 -> "Paused: $currentTrackTitle"
+                    else -> "No stream playing"
                 }
             }
         })
