@@ -307,7 +307,8 @@ class MainActivity : Activity() {
                 miniProgressLabel?.text = timeText
                 nowPlayingProgressLabel?.text = timeText
                 updateSyncedLyricsHighlight(player.currentPosition)
-                recordListeningTime(player.isPlaying)
+                // Listening-time totals are recorded by PlaybackNotificationService
+                // so background playback is counted without double-counting here.
                 playPauseButton?.text = if (player.isPlaying) "Ⅱ" else "▶"
                 uiHandler.postDelayed(this, 500L)
             }
