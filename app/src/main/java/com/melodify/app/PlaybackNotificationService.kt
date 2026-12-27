@@ -258,7 +258,14 @@ class PlaybackNotificationService : Service() {
         attachedPlayer?.let { oldPlayer -> playerListener?.let { oldPlayer.removeListener(it) } }
         playerListener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) scheduleMediaProgress() else timerHandler.removeCallbacks(mediaProgressRunnable)
+                if (isPlaying) {
+                    scheduleMediaProgress()
+                } else {
+                    timerHandler.removeCallbacks(mediaProgressRunnable)
+                    // Do not count time spent paused when playback resumes.
+                    lastListeningStatsTickMs = 0L
+                    listeningRemainderMs = 0L
+                }
                 completeEndOfTrackSleepTimerIfReady()
                 refreshNotification()
             }
