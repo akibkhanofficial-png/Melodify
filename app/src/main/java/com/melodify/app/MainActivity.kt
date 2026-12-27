@@ -3902,7 +3902,21 @@ class MainActivity : Activity() {
                 addView(text("LISTENING THIS WEEK", 10f, secondary, true))
                 addView(text(listeningSummary, 21f, primary, true), margin(0, 3, 0, 0))
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(text("Last 7 days", 11f, secondary, false))
+            addView(text("↗  Share recap", 11f, accent, true).apply {
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Share your weekly listening recap"
+                setPadding(dp(8), dp(8), dp(2), dp(8))
+                setOnClickListener {
+                    val shareText = "My Melodify listening recap\\n\\nI listened for $listeningSummary in the last 7 days.\\nMade with Melodify."
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "My weekly music recap")
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    startActivity(Intent.createChooser(shareIntent, "Share listening recap"))
+                }
+            })
         }, margin(0, 0, 0, 14))
         content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false).apply {
             contentDescription = "Your library: playlists, favourites and listening history"
