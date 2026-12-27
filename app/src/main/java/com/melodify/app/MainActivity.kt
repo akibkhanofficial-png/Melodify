@@ -3326,11 +3326,17 @@ class MainActivity : Activity() {
             } else {
                 null
             }
-            equalizer = Equalizer(0, sessionId).apply {
-                enabled = eqEnabled
+            // Do not reserve a native audio-effect slot while the Equalizer is off.
+            // Recreate it when the user enables EQ; saved EQ nodes remain in app state.
+            equalizer = if (eqEnabled) Equalizer(0, sessionId).apply {
+                enabled = true
+            } else {
+                null
             }
-            syncEqNodesToDevice()
-            applyParametricEqToDevice()
+            if (eqEnabled) {
+                syncEqNodesToDevice()
+                applyParametricEqToDevice()
+            }
             if (loudnessEnabled && android.os.Build.VERSION.SDK_INT >= 19) loudnessEnhancer = LoudnessEnhancer(sessionId).apply { setTargetGain(loudnessBoostDb * 100); enabled = true }
             if (eightDAudioEnabled || spatialAudioEnabled) virtualizer = Virtualizer(0, sessionId).apply { setStrength((spatialDepth * 10).toShort()); enabled = true }
             if (reverbEnabled) environmentalReverb = EnvironmentalReverb(0, sessionId).apply {
@@ -4812,7 +4818,8 @@ class MainActivity : Activity() {
             setOnClickListener {
                 eqEnabled = !eqEnabled
                 prefs.edit().putBoolean("eq_enabled", eqEnabled).apply()
-                runCatching { equalizer?.enabled = eqEnabled }
+                val sessionId = exoPlayer?.audioSessionId ?: 0
+                if (sessionId > 0) attachAudioEffects(sessionId)
                 applyEqPreamp()
                 render("SETTINGS")
             }
