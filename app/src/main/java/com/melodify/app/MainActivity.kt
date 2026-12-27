@@ -3639,20 +3639,52 @@ class MainActivity : Activity() {
         actions.addView(actionButton("▶  Play all").apply { setOnClickListener { playPlaylist(false) } }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
         actions.addView(actionButton("⤨  Shuffle").apply { setOnClickListener { playPlaylist(true) } }, LinearLayout.LayoutParams(0, dp(48), 1f))
         panel.addView(actions)
-        panel.addView(text(tracks.size.toString() + " songs  •  Long-press a song to remove it", 11f, Color.LTGRAY, false), margin(0, 10, 0, 10))
+        panel.addView(text(tracks.size.toString() + " songs  •  Long-press to reorder or remove", 11f, Color.LTGRAY, false), margin(0, 10, 0, 10))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var detailDialog: android.app.AlertDialog? = null
         if (tracks.isEmpty()) panel.addView(infoPanel("This playlist is empty", "Add songs from Now Playing using Add to playlist."), margin(0, 8, 0, 8))
-        tracks.forEach { track ->
+        tracks.forEachIndexed { index, track ->
             val row = trackResultRow(track.title, track.artist, "", track.source, "", track.artworkUrl) { queueTracks.clear(); queueTracks.addAll(tracks); playQueuedTrack(track) }
             row.setOnLongClickListener {
-                android.app.AlertDialog.Builder(this).setTitle("Remove song?").setMessage("Remove " + track.title + " from " + name + "?").setNegativeButton("Cancel", null).setPositiveButton("Remove") { _, _ ->
-                    val updated = collectionTracks(playlistStorageKey(name)).filterNot { it.streamUrl == track.streamUrl }
-                    saveCollection(playlistStorageKey(name), updated)
-                    Toast.makeText(this, "Removed from " + name, Toast.LENGTH_SHORT).show()
-                    detailDialog?.dismiss()
-                    showLibraryPlaylistDetail(name)
-                }.show(); true
+                val options = buildList {
+                    if (index > 0) add("Move up")
+                    if (index < tracks.lastIndex) add("Move down")
+                    add("Remove from playlist")
+                }.toTypedArray()
+                android.app.AlertDialog.Builder(this).setTitle(track.title).setItems(options) { _, which ->
+                    val selected = options[which]
+                    val updated = collectionTracks(playlistStorageKey(name))
+                    val currentIndex = updated.indexOfFirst { it.streamUrl == track.streamUrl }
+                    if (currentIndex < 0) return@setItems
+                    when (selected) {
+                        "Move up" -> if (currentIndex > 0) {
+                            val item = updated.removeAt(currentIndex)
+                            updated.add(currentIndex - 1, item)
+                            saveCollection(playlistStorageKey(name), updated)
+                            detailDialog?.dismiss()
+                            showLibraryPlaylistDetail(name)
+                        }
+                        "Move down" -> if (currentIndex < updated.lastIndex) {
+                            val item = updated.removeAt(currentIndex)
+                            updated.add(currentIndex + 1, item)
+                            saveCollection(playlistStorageKey(name), updated)
+                            detailDialog?.dismiss()
+                            showLibraryPlaylistDetail(name)
+                        }
+                        "Remove from playlist" -> android.app.AlertDialog.Builder(this)
+                            .setTitle("Remove song?")
+                            .setMessage("Remove " + track.title + " from " + name + "?")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Remove") { _, _ ->
+                                updated.removeAll { it.streamUrl == track.streamUrl }
+                                saveCollection(playlistStorageKey(name), updated)
+                                Toast.makeText(this, "Removed from " + name, Toast.LENGTH_SHORT).show()
+                                detailDialog?.dismiss()
+                                showLibraryPlaylistDetail(name)
+                            }.show()
+                    }
+                }.show()
+                true
             }
             list.addView(row, margin(0, 0, 0, 7))
         }
