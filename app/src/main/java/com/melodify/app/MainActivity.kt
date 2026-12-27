@@ -3246,7 +3246,7 @@ class MainActivity : Activity() {
                     isPlaying -> "Playing: $currentTrackTitle"
                     player?.playbackState == Player.STATE_BUFFERING -> "Buffering: $currentTrackTitle"
                     player?.playbackState == Player.STATE_READY && player.playWhenReady -> "Ready: $currentTrackTitle"
-                    player?.mediaItemCount ?: 0 > 0 -> "Paused: $currentTrackTitle"
+                    (player?.mediaItemCount ?: 0) > 0 -> "Paused: $currentTrackTitle"
                     else -> "No stream playing"
                 }
             }
