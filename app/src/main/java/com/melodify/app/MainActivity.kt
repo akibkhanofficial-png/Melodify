@@ -620,7 +620,8 @@ class MainActivity : Activity() {
         if (playing && !currentArtworkUrl.isNullOrBlank()) {
             val artworkBackdrop = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                alpha = 0.58f
+                // Keep the hero cover visible instead of burying it under a heavy dark wash.
+                alpha = 0.82f
                 currentArtworkUrl?.let { loadArtwork(it, this) }
                 contentDescription = "Now playing background artwork"
             }
@@ -629,7 +630,7 @@ class MainActivity : Activity() {
         val shade = View(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x33000000, 0x66000000, 0xF5000000.toInt())
+                intArrayOf(0x18000000, 0x38000000, 0xB8000000.toInt())
             )
         }
         hero.addView(shade, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -1561,15 +1562,17 @@ class MainActivity : Activity() {
         })
         content.addView(nowHeader, margin(0, 0, 0, 18))
 
+        // A balanced default keeps artwork prominent without pushing controls far below the fold.
+        // Immersive remains available as an explicit preference.
         val artworkHeight = when (playerLayoutPreference) {
-            "Compact" -> 220
+            "Compact" -> 190
             "Immersive" -> 410
-            else -> 350
+            else -> 310
         }
         val coverHeight = when (playerLayoutPreference) {
-            "Compact" -> 150
+            "Compact" -> 130
             "Immersive" -> 320
-            else -> 260
+            else -> 220
         }
         val artwork = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2838,8 +2841,8 @@ class MainActivity : Activity() {
                     val json = connection.inputStream.bufferedReader().use { it.readText() }
                     connection.disconnect()
                     val item = JSONObject(json).optJSONArray("results")?.optJSONObject(0)
+                    // Never downgrade the full player to a 100px thumbnail.
                     item?.optString("artworkUrl600")?.takeIf { it.startsWith("http") }
-                        ?: item?.optString("artworkUrl100")?.takeIf { it.startsWith("http") }
                 }.getOrNull()
             }
             runOnUiThread {
