@@ -2731,9 +2731,7 @@ class MainActivity : Activity() {
                     // Keep the provider's resolved URL; playback starts directly and avoids
                     // serial quality probes delaying the entire search response.
                     val streamUrl = decryptedUrl
-                    val imageArray = item.optJSONArray("image")
-                    val artworkUrl = imageArray?.optJSONObject(imageArray.length() - 1)?.optString("url")
-                        ?.takeIf { it.startsWith("http") }
+                    val artworkUrl = extractSaavnArtworkUrl(item, more)
                     parsedTracks.add(Triple(Track(title, artist, streamUrl, "JioSaavn", artworkUrl), album, duration))
                 }
                 runOnUiThread {
@@ -3012,7 +3010,8 @@ class MainActivity : Activity() {
         val cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = roundedGradient()
-            artworkUrl?.let { loadArtwork(it, this) }
+            loadTrackArtwork(Track(title, artist,
+                currentTrackStreamUrlForAction(source, title, artist, artworkUrl), source, artworkUrl), this)
         }
         cover.contentDescription = "Album artwork for $title by $artist"
         cover.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -3334,6 +3333,24 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    // JioSaavn has returned artwork in multiple JSON shapes over time.
+    // Accept the common array/object/string variants so a schema change does not
+    // leave every search result and player surface without cover art.
+    private fun extractSaavnArtworkUrl(item: JSONObject, more: JSONObject): String? {
+        fun candidate(value: Any?): String? = when (value) {
+            is String -> value.trim().takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            is JSONObject -> sequenceOf("url", "link", "image", "src")
+                .mapNotNull { key -> candidate(value.opt(key)) }.firstOrNull()
+            is JSONArray -> (value.length() - 1 downTo 0)
+                .mapNotNull { index -> candidate(value.opt(index)) }.firstOrNull()
+            else -> null
+        }
+        val raw = sequenceOf("image", "artwork", "artwork_url", "image_url")
+            .mapNotNull { key -> candidate(item.opt(key)) ?: candidate(more.opt(key)) }
+            .firstOrNull() ?: return null
+        return raw.replace(Regex("/\\d+x\\d+/"), "/500x500/")
     }
 
     private fun decryptSaavnUrl(encrypted: String): String? = runCatching {
