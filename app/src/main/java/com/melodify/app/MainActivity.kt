@@ -3406,9 +3406,7 @@ class MainActivity : Activity() {
             ): androidx.media3.exoplayer.audio.AudioSink {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    // Keep the custom sink conservative: only the track leveller is attached.
-                    // Mono and stereo processors remain bypassed until independently verified.
-                    .setAudioProcessors(arrayOf(trackLoudnessProcessor))
+                    // Use Media3's stock audio processing path until custom PCM processing is verified.
                     .build()
             }
         }
