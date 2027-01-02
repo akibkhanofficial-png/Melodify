@@ -844,12 +844,12 @@ class MainActivity : Activity() {
             clipToOutline = true
             minimumHeight = dp(homeHeroHeight)
         }
-        if (playing && !currentArtworkUrl.isNullOrBlank()) {
+        if (playing) {
             val artworkBackdrop = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                // Keep the hero cover visible instead of burying it under a heavy dark wash.
+                // Resolve missing provider covers through the shared fallback loader.
                 alpha = 0.82f
-                currentArtworkUrl?.let { loadArtwork(it, this) }
+                loadTrackArtwork(currentTrackForLibrary(), this)
                 contentDescription = "Now playing background artwork"
             }
             hero.addView(artworkBackdrop, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -1645,7 +1645,7 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = roundedGradient()
             clipToOutline = true
-            currentArtworkUrl?.let { loadArtwork(it, this) }
+            loadTrackArtwork(currentTrackForLibrary(), this)
             contentDescription = "Current song artwork"
             setOnClickListener { openFullPlayer() }
         }
@@ -1860,14 +1860,14 @@ class MainActivity : Activity() {
             clipToOutline = true
             elevation = dp(10).toFloat()
             contentDescription = "Current song album artwork"
-            visibility = if (currentArtworkUrl.isNullOrBlank()) View.GONE else View.VISIBLE
-            currentArtworkUrl?.let { loadArtwork(it, this) }
+            visibility = View.VISIBLE
+            loadTrackArtwork(currentTrackForLibrary(), this)
         }
         artwork.addView(cover, LinearLayout.LayoutParams(-1, dp(coverHeight)))
         animateTrackChange(cover)
         artwork.addView(text("♫", 92f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            visibility = if (currentArtworkUrl.isNullOrBlank()) View.VISIBLE else View.GONE
+            visibility = View.GONE
         })
         // Mochy-inspired artwork gestures: swipe down to collapse, left/right to change track.
         var artworkDownX = 0f
