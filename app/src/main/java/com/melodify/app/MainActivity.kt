@@ -6,7 +6,12 @@ import android.net.Uri
 import android.animation.ValueAnimator
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Movie
+import android.graphics.PixelFormat
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.Drawable
 import android.util.LruCache
+import android.util.Base64
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -67,6 +72,13 @@ import java.net.URL
 import java.net.URLEncoder
 import java.io.File
 import java.io.FileOutputStream
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import java.security.KeyStore
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import java.security.MessageDigest
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
@@ -87,6 +99,61 @@ class MainActivity : Activity() {
             override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
         }
     }
+    private val animatedArtworkCache by lazy {
+        object : LruCache<String, ByteArray>(8 * 1024) {
+            override fun sizeOf(key: String, value: ByteArray): Int = (value.size / 1024).coerceAtLeast(1)
+        }
+    }
+    private class AnimatedGifDrawable(private val movie: Movie) : Drawable(), Animatable {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+        private var startedAt = 0L
+        private var running = false
+        private val frame = Runnable { invalidateSelf() }
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val w = movie.width().coerceAtLeast(1)
+            val h = movie.height().coerceAtLeast(1)
+            if (b.isEmpty) return
+            val duration = movie.duration().takeIf { it > 0 } ?: 1000
+            val elapsed = if (running) (android.os.SystemClock.uptimeMillis() - startedAt).coerceAtLeast(0L) else 0L
+            movie.setTime((elapsed % duration).toInt())
+            val scale = minOf(b.width().toFloat() / w, b.height().toFloat() / h)
+            val save = canvas.save()
+            canvas.translate(b.exactCenterX() - w * scale / 2f, b.exactCenterY() - h * scale / 2f)
+            canvas.scale(scale, scale)
+            movie.draw(canvas, 0f, 0f, paint)
+            canvas.restoreToCount(save)
+            if (running) scheduleSelf(frame, android.os.SystemClock.uptimeMillis() + 16L)
+        }
+        override fun start() { if (!running) { running = true; startedAt = android.os.SystemClock.uptimeMillis(); scheduleSelf(frame, startedAt) } }
+        override fun stop() { running = false; unscheduleSelf(frame); invalidateSelf() }
+        override fun isRunning(): Boolean = running
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
+        @Deprecated("Deprecated in Android")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    private fun isGifArtwork(bytes: ByteArray): Boolean = bytes.size >= 6 &&
+        bytes[0] == 0x47.toByte() && bytes[1] == 0x49.toByte() && bytes[2] == 0x46.toByte() &&
+        bytes[3] == 0x38.toByte() && (bytes[4] == 0x37.toByte() || bytes[4] == 0x39.toByte()) && bytes[5] == 0x61.toByte()
+
+    private fun setAnimatedArtwork(bytes: ByteArray, target: ImageView) {
+        val movie = runCatching { Movie.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+        if (movie != null && movie.width() > 0 && movie.height() > 0) {
+            (target.drawable as? Animatable)?.stop()
+            val animated = AnimatedGifDrawable(movie)
+            target.setImageDrawable(animated)
+            target.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) {
+                    if (target.drawable === animated) animated.start()
+                }
+                override fun onViewDetachedFromWindow(view: View) { animated.stop() }
+            })
+            if (target.isAttachedToWindow) animated.start()
+        } else decodeArtwork(bytes)?.let { target.setImageBitmap(it) }
+    }
+
     private val artworkExecutor = Executors.newFixedThreadPool(3)
     private val artworkLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
     // Every ImageView waiting for the same URL receives the completed bitmap.
@@ -241,6 +308,84 @@ class MainActivity : Activity() {
         return totals.entries.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
     }
 
+    private fun showWeeklyRecapStory(totalSeconds: Int, topTracks: List<Pair<String, Int>>) {
+        val totalMinutes = totalSeconds.coerceAtLeast(0) / 60
+        val durationLabel = if (totalMinutes >= 60) "${totalMinutes / 60}h ${totalMinutes % 60}m" else "${totalMinutes}m"
+        fun trackDuration(seconds: Int): String {
+            val minutes = seconds.coerceAtLeast(0) / 60
+            return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
+        }
+        val pages = listOf(
+            "YOUR WEEK IN MUSIC" to "Seven days, your soundtrack.\n\nHere is what your listening looked like on Melodify.",
+            "TIME WELL SPENT" to "You listened for\n\n$durationLabel\n\nin the last 7 days.",
+            "YOUR TOP TRACK" to (topTracks.firstOrNull()?.let { "${it.first}\n\n${trackDuration(it.second)} of listening time" }
+                ?: "Your top track will appear here as you listen more."),
+            "YOUR TOP 3" to (topTracks.take(3).mapIndexed { index, track ->
+                "${index + 1}. ${track.first}\n   ${trackDuration(track.second)}"
+            }.joinToString("\n\n").ifBlank { "Keep listening to build your weekly chart." })
+        )
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(24), dp(22), dp(18))
+            background = rounded(Color.rgb(22, 21, 20), 24)
+        }
+        val eyebrow = text("MELODIFY RECAP  •  LAST 7 DAYS", 10f, Color.rgb(220, 184, 112), true)
+        val headline = text("", 25f, Color.rgb(248, 245, 237), true)
+        val body = text("", 16f, Color.rgb(207, 199, 184), false).apply {
+            setPadding(0, dp(20), 0, dp(26))
+            minHeight = dp(180)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val progress = text("", 11f, Color.rgb(160, 151, 135), true)
+        root.addView(eyebrow)
+        root.addView(headline, margin(0, 18, 0, 0))
+        root.addView(body, margin(0, 0, 0, 0))
+        root.addView(progress)
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(16), 0, 0)
+        }
+        val back = Button(this).apply { text = "Back"; isAllCaps = false }
+        val next = Button(this).apply { text = "Next"; isAllCaps = false }
+        val share = Button(this).apply { text = "Share"; isAllCaps = false }
+        controls.addView(back, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        controls.addView(next, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        controls.addView(share, LinearLayout.LayoutParams(0, dp(48), 1f))
+        root.addView(controls)
+        val dialog = android.app.AlertDialog.Builder(this).setView(root).create()
+        var pageIndex = 0
+        fun showPage() {
+            headline.text = pages[pageIndex].first
+            body.text = pages[pageIndex].second
+            progress.text = "STORY ${pageIndex + 1} / ${pages.size}"
+            back.isEnabled = pageIndex > 0
+            next.text = if (pageIndex == pages.lastIndex) "Done" else "Next"
+        }
+        back.setOnClickListener { pageIndex = (pageIndex - 1).coerceAtLeast(0); showPage() }
+        next.setOnClickListener {
+            if (pageIndex == pages.lastIndex) dialog.dismiss()
+            else { pageIndex++; showPage() }
+        }
+        share.setOnClickListener {
+            val topText = topTracks.take(3).mapIndexed { index, track ->
+                "${index + 1}. ${track.first} — ${trackDuration(track.second)}"
+            }.joinToString("\n")
+            val shareText = buildString {
+                append("My Melodify listening recap\n\nI listened for $durationLabel in the last 7 days.")
+                if (topText.isNotBlank()) append("\n\nMy top tracks:\n$topText")
+                append("\n\nMade with Melodify.")
+            }
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "My weekly music recap")
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }, "Share listening recap"))
+        }
+        showPage()
+        dialog.show()
+    }
+
     private fun weeklyListeningSeconds(): Int {
         val prefs = getSharedPreferences("melodify_listening_stats", MODE_PRIVATE)
         val daily = runCatching { JSONObject(prefs.getString("daily_seconds", "{}") ?: "{}") }.getOrDefault(JSONObject())
@@ -324,6 +469,83 @@ class MainActivity : Activity() {
         }
     }
 
+    /** First-run welcome for fresh installs only; upgrades keep the existing experience. */
+    private fun showFirstRunOnboardingIfNeeded() {
+        val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
+        if (prefs.getBoolean("onboarding_completed", false)) return
+        val isFreshInstall = runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            info.firstInstallTime == info.lastUpdateTime
+        }.getOrDefault(false)
+        if (!isFreshInstall) {
+            // Do not surprise existing users with a new onboarding screen after an update.
+            prefs.edit().putBoolean("onboarding_completed", true).apply()
+            return
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(26), dp(24), dp(20))
+            background = rounded(panel, 24)
+        }
+        root.addView(text("WELCOME TO MELODIFY", 11f, accent, true), margin(0, 0, 0, 10))
+        root.addView(text("Your music. Your way.", 25f, Color.WHITE, true), margin(0, 0, 0, 8))
+        root.addView(text(
+            "A music space made for listening, discovering and shaping your own sound.",
+            14f, muted, false
+        ), margin(0, 0, 0, 18))
+        root.addView(text("What should we call you?", 14f, Color.WHITE, true), margin(0, 0, 0, 8))
+        val nameInput = EditText(this).apply {
+            hint = "Your name (optional)"
+            setSingleLine(true)
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(Color.rgb(39, 42, 58), 14)
+            setText(prefs.getString("display_name", "") ?: "")
+        }
+        root.addView(nameInput, LinearLayout.LayoutParams(-1, dp(52)))
+        root.addView(text(
+            "Your name and preferences stay on this device. No account or sign-up is needed.",
+            12f, muted, false
+        ), margin(0, 10, 0, 18))
+        lateinit var dialog: android.app.AlertDialog
+        val start = Button(this).apply {
+            text = "Start listening"
+            isAllCaps = false
+            setOnClickListener {
+                val displayName = nameInput.text?.toString()?.trim()?.take(32).orEmpty()
+                prefs.edit()
+                    .putString("display_name", displayName)
+                    .putBoolean("onboarding_completed", true)
+                    .apply()
+                dialog.dismiss()
+                render("HOME")
+            }
+        }
+        val skip = TextView(this).apply {
+            text = "Skip for now"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            setPadding(0, dp(14), 0, dp(4))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                prefs.edit().putBoolean("onboarding_completed", true).apply()
+                dialog.dismiss()
+            }
+        }
+        root.addView(start, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(skip, LinearLayout.LayoutParams(-1, dp(42)))
+        dialog = android.app.AlertDialog.Builder(this)
+            .setView(root)
+            .setCancelable(false)
+            .create()
+        dialog.show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("melodify_settings", MODE_PRIVATE)
@@ -372,11 +594,13 @@ class MainActivity : Activity() {
         playerLayoutPreference = prefs.getString("player_layout", "Classic") ?: "Classic"
         showLyrics = prefs.getBoolean("show_lyrics", true)
         lyricsOffsetMs = prefs.getLong("lyrics_offset_ms", 0L).coerceIn(-10000L, 10000L)
+        lyricsRomajiEnabled = prefs.getBoolean("lyrics_romaji_enabled", false)
         keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
         openNowPlayingOnLaunch = prefs.getBoolean("open_now_playing_on_launch", false)
         jioSaavnEnabled = prefs.getBoolean("integration_jiosaavn", true)
         audiusEnabled = prefs.getBoolean("integration_audius", true)
         lyricsServiceEnabled = prefs.getBoolean("integration_lrclib", true)
+        listenBrainzEnabled = getSharedPreferences("melodify_secure_integrations", MODE_PRIVATE).getBoolean("listenbrainz_enabled", false)
         pauseOnHeadphoneDisconnect = prefs.getBoolean("device_pause_on_unplug", true)
         customEqLevels = (prefs.getString("eq_custom_levels", "0,0,0,0,0") ?: "0,0,0,0,0").split(",").mapNotNull { it.toIntOrNull() }.take(5).let { (it + List(5 - it.size) { 0 }).toIntArray() }
         eqEnabled = prefs.getBoolean("eq_enabled", true)
@@ -452,6 +676,7 @@ class MainActivity : Activity() {
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         render(if (openNowPlayingOnLaunch && exoPlayer?.isPlaying == true) "NOW_PLAYING" else "HOME")
         setContentView(page)
+        showFirstRunOnboardingIfNeeded()
     }
 
     private fun openFullPlayer() {
@@ -593,9 +818,11 @@ class MainActivity : Activity() {
         }, margin(0, 2, 0, 0))
         topBar.addView(brandText, LinearLayout.LayoutParams(-2, dp(50)))
         topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val savedDisplayName = getSharedPreferences("melodify_settings", MODE_PRIVATE)
+            .getString("display_name", "")?.trim().orEmpty()
         val profile = TextView(this).apply {
-            contentDescription = "Open settings"
-            text = "♙"
+            contentDescription = if (savedDisplayName.isBlank()) "Open settings" else "Open settings for $savedDisplayName"
+            text = savedDisplayName.firstOrNull()?.uppercaseChar()?.toString() ?: "♙"
             isClickable = true
             isFocusable = true
             minimumWidth = dp(48)
@@ -689,6 +916,42 @@ class MainActivity : Activity() {
         content.addView(hero, LinearLayout.LayoutParams(-1, dp(homeHeroHeight)).apply {
             bottomMargin = dp(20)
         })
+
+        // Bring the existing listening recap onto Home, matching Mochy's Rewrap
+        // entry point without inventing yearly data that this app does not collect.
+        val homeWeekSeconds = weeklyListeningSeconds()
+        val homeWeekTop = weeklyTopTracks(1).firstOrNull()
+        if (homeWeekSeconds > 0 || homeWeekTop != null) {
+            val weekMinutes = homeWeekSeconds / 60
+            val weekSummary = if (weekMinutes >= 60) {
+                "${weekMinutes / 60}h ${weekMinutes % 60}m listened"
+            } else {
+                "${weekMinutes}m listened"
+            }
+            val recapCard = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(14), dp(14))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(66, 48, 31), Color.rgb(29, 25, 23))
+                ).apply { cornerRadius = dp(18).toFloat() }
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Your listening recap: $weekSummary. Open Library."
+                setOnClickListener { render("LIBRARY") }
+            }
+            val recapCopy = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text("YOUR WEEK IN MUSIC", 10f, gold, true))
+                addView(text(weekSummary, 19f, Color.WHITE, true), margin(0, 4, 0, 2))
+                addView(text(homeWeekTop?.let { "Top track: ${it.first}" } ?: "Keep listening to build your recap",
+                    11f, Color.LTGRAY, false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            }
+            recapCard.addView(recapCopy, LinearLayout.LayoutParams(0, -2, 1f))
+            recapCard.addView(text("VIEW  →", 10f, gold, true))
+            content.addView(recapCard, margin(0, 0, 0, 20))
+        }
 
         // Give listening history its own quick-resume shelf instead of mixing
         // recently played tracks into the recommendation carousel.
@@ -1947,7 +2210,8 @@ class MainActivity : Activity() {
         val line = Color.rgb(48, 48, 54)
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        content.addView(text("SEARCH", 11f, secondary, true), margin(0, 8, 0, 5))
+        val searchLabel = text("SEARCH", 11f, secondary, true)
+        content.addView(searchLabel, margin(0, 8, 0, 5))
         val searchHeading = text("Find your music", 27f, primary, true).apply {
             contentDescription = "Search music catalogue"
         }
@@ -2073,10 +2337,11 @@ class MainActivity : Activity() {
             searchTabChips.add(chip)
             searchTabs.addView(chip, LinearLayout.LayoutParams(-2, dp(42)).apply { rightMargin = dp(5) })
         }
-        content.addView(android.widget.HorizontalScrollView(this).apply {
+        val searchTabsContainer = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(searchTabs)
-        }, margin(0, 10, 0, 8))
+        }
+        content.addView(searchTabsContainer, margin(0, 10, 0, 8))
         suggestionPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
@@ -2086,80 +2351,99 @@ class MainActivity : Activity() {
             }
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
+        var suggestionGeneration = 0
+        var suggestionDebounce: Runnable? = null
+        fun requestLiveSuggestions(raw: String) {
+            val term = raw.trim()
+            suggestionGeneration += 1
+            val generation = suggestionGeneration
+            suggestionDebounce?.let { uiHandler.removeCallbacks(it) }
+            if (term.isBlank() || !jioSaavnEnabled) return
+            val task = Runnable {
+                Thread {
+                    val matches = runCatching {
+                        val encoded = URLEncoder.encode(term, "UTF-8").replace("+", "%20")
+                        val endpoint = "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&ctx=android&p=1&n=8&q=$encoded"
+                        val connection = URL(endpoint).openConnection() as HttpURLConnection
+                        try {
+                            connection.connectTimeout = 7000
+                            connection.readTimeout = 9000
+                            connection.setRequestProperty("Accept", "application/json")
+                            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/134.0.0.0 Mobile Safari/537.36")
+                            val response = connection.inputStream.bufferedReader().use { it.readText() }
+                            val array = JSONObject(response).optJSONArray("results") ?: JSONArray()
+                            (0 until array.length()).mapNotNull { index ->
+                                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                                val title = htmlUnescape(item.optString("title", "")).takeIf { it.isNotBlank() && it != "null" }
+                                    ?: return@mapNotNull null
+                                val more = item.optJSONObject("more_info")
+                                val artist = htmlUnescape(more?.optString("singers", "")?.takeIf { it.isNotBlank() && it != "null" }
+                                    ?: item.optString("subtitle", "Artist unavailable"))
+                                val images = item.optJSONArray("image")
+                                val artwork = images?.optJSONObject(images.length() - 1)?.optString("url")
+                                    ?.takeIf { it.startsWith("http") }
+                                Triple(title, artist, artwork)
+                            }.distinctBy { it.first.lowercase(java.util.Locale.ROOT) + "|" + it.second.lowercase(java.util.Locale.ROOT) }.take(6)
+                        } finally { connection.disconnect() }
+                    }.getOrDefault(emptyList())
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || generation != suggestionGeneration ||
+                            query.text.toString().trim() != term || !suggestionPanel.isAttachedToWindow) return@runOnUiThread
+                        if (matches.isNotEmpty()) {
+                            suggestionPanel.removeAllViews()
+                            suggestionPanel.removeAllViews()
+                            suggestionPanel.addView(text("SUGGESTIONS", 17f, primary, true), margin(0, 0, 0, 10))
+                            matches.forEach { (title, artist, artwork) ->
+                                suggestionPanel.addView(catalogEntityRow(title, artist, artwork, "♫") {
+                                    query.setText(title)
+                                    query.setSelection(query.text.length)
+                                    runSearch()
+                                }, margin(0, 0, 0, 5))
+                            }
+                        }
+                    }
+                }.start()
+            }
+            suggestionDebounce = task
+            uiHandler.postDelayed(task, 320)
+        }
         fun refreshSuggestions(raw: String) {
             suggestionPanel.removeAllViews()
             val term = raw.trim()
-            val suggestions = if (term.isBlank()) {
-                listOf("Popular songs", "Bollywood hits", "Punjabi hits", "Bhojpuri hits", "New releases")
-            } else {
-                listOf(term, "$term songs", "$term artist", "$term album").distinct()
-            }
-            suggestionPanel.addView(text(if (term.isBlank()) "TRY SEARCHING" else "SUGGESTED SEARCHES", 10f, secondary, true), margin(0, 0, 0, 8))
-            val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            suggestions.forEach { suggestion ->
-                val item = TextView(this).apply {
-                    text = "⌕  $suggestion"
-                    contentDescription = "Search for $suggestion"
-                    textSize = 12f
-                    setTextColor(primary)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(12), dp(9), dp(12), dp(9))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(18).toFloat()
-                        setColor(surface)
-                        setStroke(dp(1), line)
-                    }
-                    isFocusable = true
-                    isClickable = true
-                    setOnClickListener {
-                        query.setText(suggestion)
-                        query.setSelection(query.text.length)
-                        runSearch()
-                    }
-                }
-                chips.addView(item, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(7) })
-            }
-            suggestionPanel.addView(android.widget.HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(chips)
-            })
             if (term.isBlank()) {
+                searchLabel.visibility = View.VISIBLE
+                searchHeading.visibility = View.VISIBLE
+                searchButton.visibility = View.VISIBLE
+                searchTabsContainer.visibility = View.VISIBLE
+                browseViews.forEach { it.visibility = View.VISIBLE }
+                suggestionPanel.visibility = View.VISIBLE
+                suggestionPanel.addView(text("TRY SEARCHING", 10f, secondary, true), margin(0, 0, 0, 8))
                 val historyPrefs = getSharedPreferences("melodify_search_history", MODE_PRIVATE)
                 val history = runCatching { JSONArray(historyPrefs.getString("recent_queries", "[]") ?: "[]") }.getOrDefault(JSONArray())
-                if (history.length() > 0) {
-                    suggestionPanel.addView(text("RECENT SEARCHES", 10f, secondary, true), margin(0, 12, 0, 7))
-                    val recentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                    for (index in 0 until history.length()) {
-                        val recentTerm = history.optString(index).takeIf { it.isNotBlank() } ?: continue
-                        val recentChip = TextView(this).apply {
-                            text = "◷  $recentTerm"
-                            textSize = 12f
-                            setTextColor(primary)
-                            gravity = Gravity.CENTER
-                            setPadding(dp(12), dp(9), dp(12), dp(9))
-                            background = rounded(surface, 18)
-                            isClickable = true
-                            isFocusable = true
-                            setOnClickListener {
-                                query.setText(recentTerm)
-                                query.setSelection(query.text.length)
-                                runSearch()
-                            }
-                        }
-                        recentRow.addView(recentChip, LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(7) })
-                    }
-                    suggestionPanel.addView(android.widget.HorizontalScrollView(this).apply {
-                        isHorizontalScrollBarEnabled = false
-                        addView(recentRow)
-                    })
-                    suggestionPanel.addView(actionButton("Clear search history").apply {
-                        setOnClickListener {
-                            historyPrefs.edit().remove("recent_queries").apply()
-                            refreshSuggestions("")
-                        }
-                    }, margin(0, 5, 0, 0))
+                for (index in 0 until history.length()) {
+                    val recentTerm = history.optString(index).takeIf { it.isNotBlank() } ?: continue
+                    suggestionPanel.addView(catalogEntityRow(recentTerm, "RECENT SEARCH", null, "◷") {
+                        query.setText(recentTerm)
+                        query.setSelection(query.text.length)
+                        runSearch()
+                    }, margin(0, 0, 0, 5))
                 }
+                return
             }
+
+            // Match Mochy's dedicated type-ahead screen: keep only the search field
+            // and real catalogue suggestions visible while the user is typing.
+            searchLabel.visibility = View.GONE
+            searchHeading.visibility = View.GONE
+            searchButton.visibility = View.GONE
+            searchTabsContainer.visibility = View.GONE
+            browseViews.forEach { it.visibility = View.GONE }
+            suggestionPanel.visibility = View.VISIBLE
+            suggestionPanel.background = null
+            suggestionPanel.setPadding(0, dp(12), 0, 0)
+            suggestionPanel.addView(text("SUGGESTIONS", 17f, primary, true), margin(0, 0, 0, 10))
+            suggestionPanel.addView(text("Songs matching \"$term\"", 11f, secondary, false), margin(0, 0, 0, 8))
+            requestLiveSuggestions(term)
         }
         refreshSuggestions(query.text.toString())
         query.addTextChangedListener(object : android.text.TextWatcher {
@@ -2920,6 +3204,9 @@ class MainActivity : Activity() {
     // Requests are deduplicated per title/artist and views are guarded against stale results.
     private val artworkUrlLookupCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val artworkUrlLookupsInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    // Several cards can request the same missing cover at once. Keep every waiting
+    // ImageView so one lookup updates all of them instead of leaving later cards blank.
+    private val artworkLookupPendingTargets = ConcurrentHashMap<String, CopyOnWriteArrayList<WeakReference<ImageView>>>()
 
     private fun loadTrackArtwork(track: Track, target: ImageView) {
         val directUrl = track.artworkUrl?.takeIf { it.startsWith("http") }
@@ -2928,11 +3215,18 @@ class MainActivity : Activity() {
             return
         }
         val key = (track.title.trim() + "|" + track.artist.trim()).lowercase(java.util.Locale.ROOT)
-        target.tag = "lookup:$key"
+        val lookupTag = "lookup:$key"
+        if (target.tag != lookupTag) {
+            (target.drawable as? Animatable)?.stop()
+            target.setImageDrawable(null)
+        }
+        target.tag = lookupTag
         artworkUrlLookupCache[key]?.let { cachedUrl ->
             loadArtwork(cachedUrl, target)
             return
         }
+        val waiting = artworkLookupPendingTargets.computeIfAbsent(key) { CopyOnWriteArrayList<WeakReference<ImageView>>() }
+        waiting.add(WeakReference(target))
         if (!artworkUrlLookupsInFlight.add(key)) return
         artworkExecutor.execute {
             val foundUrl = runCatching {
@@ -2951,11 +3245,12 @@ class MainActivity : Activity() {
                 }
             }.getOrNull()
             artworkUrlLookupsInFlight.remove(key)
+            val targets = artworkLookupPendingTargets.remove(key)?.mapNotNull { it.get() }.orEmpty()
             if (!foundUrl.isNullOrBlank()) {
                 artworkUrlLookupCache[key] = foundUrl
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed && target.tag == "lookup:$key") {
-                        loadArtwork(foundUrl, target)
+                    if (!isFinishing && !isDestroyed) targets.forEach { imageView ->
+                        if (imageView.tag == lookupTag) loadArtwork(foundUrl, imageView)
                     }
                 }
             }
@@ -2963,33 +3258,26 @@ class MainActivity : Activity() {
     }
 
     private fun loadArtwork(url: String, target: ImageView) {
+        if (target.tag != url) {
+            (target.drawable as? Animatable)?.stop()
+            target.setImageDrawable(null)
+        }
         target.tag = url
-        artworkMemoryCache.get(url)?.let { cached ->
-            target.setImageBitmap(cached)
-            return
-        }
-
-        // Register every view before checking the in-flight request. Previously,
-        // a second view requesting the same URL returned early and stayed blank.
-        val waiting = artworkPendingTargets.computeIfAbsent(url) {
-            CopyOnWriteArrayList<WeakReference<ImageView>>()
-        }
+        (target.drawable as? Animatable)?.stop()
+        animatedArtworkCache.get(url)?.let { setAnimatedArtwork(it, target); return }
+        artworkMemoryCache.get(url)?.let { target.setImageBitmap(it); return }
+        val waiting = artworkPendingTargets.computeIfAbsent(url) { CopyOnWriteArrayList<WeakReference<ImageView>>() }
         waiting.add(WeakReference(target))
         if (!artworkLoadsInFlight.add(url)) {
-            // The first request may have completed between the cache check and registration.
-            artworkMemoryCache.get(url)?.let { cached ->
-                if (target.tag == url) target.setImageBitmap(cached)
-            }
+            animatedArtworkCache.get(url)?.let { if (target.tag == url) setAnimatedArtwork(it, target) }
+            artworkMemoryCache.get(url)?.let { if (target.tag == url) target.setImageBitmap(it) }
             return
         }
-
         artworkExecutor.execute {
-            val bitmap = runCatching {
+            val imageBytes = runCatching {
                 val cacheFile = artworkCacheFile(url)
-                // Also prune old cache files when serving a cache hit, so users
-                // who rarely download new covers still get the storage bound.
                 trimArtworkDiskCache(cacheFile.parentFile ?: cacheDir)
-                val bytes = if (cacheFile.exists() && cacheFile.length() in 1..(8L * 1024 * 1024)) {
+                if (cacheFile.exists() && cacheFile.length() in 1..(8L * 1024 * 1024)) {
                     cacheFile.setLastModified(System.currentTimeMillis())
                     cacheFile.readBytes()
                 } else {
@@ -3012,38 +3300,32 @@ class MainActivity : Activity() {
                             }
                             output.toByteArray()
                         }
-                    } finally {
-                        connection.disconnect()
-                    }
-                    runCatching {
-                        FileOutputStream(cacheFile).use { it.write(downloaded) }
-                        trimArtworkDiskCache(cacheFile.parentFile ?: cacheDir)
-                    }
+                    } finally { connection.disconnect() }
+                    runCatching { FileOutputStream(cacheFile).use { it.write(downloaded) }; trimArtworkDiskCache(cacheFile.parentFile ?: cacheDir) }
                     downloaded
                 }
-                decodeArtwork(bytes)
             }.getOrNull()
-
+            val gifBytes = imageBytes?.takeIf { isGifArtwork(it) && runCatching { Movie.decodeByteArray(it, 0, it.size) != null }.getOrDefault(false) }
+            val bitmap = if (gifBytes == null && imageBytes != null) decodeArtwork(imageBytes) else null
+            if (gifBytes != null) animatedArtworkCache.put(url, gifBytes)
             if (bitmap != null) artworkMemoryCache.put(url, bitmap)
             val targets = artworkPendingTargets.remove(url)?.mapNotNull { it.get() }.orEmpty()
             artworkLoadsInFlight.remove(url)
-
-            if (bitmap != null) {
+            if (gifBytes != null || bitmap != null) {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        targets.forEach { imageView ->
-                            if (imageView.tag == url) {
-                                val previous = imageView.drawable
-                                    ?: android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-                                val next = android.graphics.drawable.BitmapDrawable(resources, bitmap)
-                                val crossfade = android.graphics.drawable.TransitionDrawable(arrayOf(previous, next))
-                                    .apply { isCrossFadeEnabled = true }
+                    if (!isFinishing && !isDestroyed) targets.forEach { imageView ->
+                        if (imageView.tag == url) {
+                            if (gifBytes != null) setAnimatedArtwork(gifBytes, imageView)
+                            else {
+                                val previous = imageView.drawable ?: android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+                                val next = android.graphics.drawable.BitmapDrawable(resources, bitmap!!)
+                                val crossfade = android.graphics.drawable.TransitionDrawable(arrayOf(previous, next)).apply { isCrossFadeEnabled = true }
                                 imageView.setImageDrawable(crossfade)
                                 crossfade.startTransition(140)
                             }
                         }
-                        if (dynamicThemeEnabled) applyDynamicAccent(bitmap)
                     }
+                    if (bitmap != null && dynamicThemeEnabled) applyDynamicAccent(bitmap)
                 }
             }
         }
@@ -3124,8 +3406,9 @@ class MainActivity : Activity() {
             ): androidx.media3.exoplayer.audio.AudioSink {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
-                    // Restore only the track loudness processor first. The mono mixer
-                    // and stereo processors remain bypassed until independently verified.
+                    // Keep the custom sink conservative: only the track leveller is attached.
+                    // Mono and stereo processors remain bypassed until independently verified.
+                    .setAudioProcessors(arrayOf(trackLoudnessProcessor))
                     .build()
             }
         }
@@ -3183,14 +3466,26 @@ class MainActivity : Activity() {
                 if (audioPassPage && currentTab == "SETTINGS") runOnUiThread { render("SETTINGS") }
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // Start each track's levelling envelope independently; never carry the previous song's gain into the next one.
+                trackLoudnessProcessor.resetForTrack()
                 // Use the transitioned MediaItem ID as the source of truth. The player index
                 // can briefly be stale during notification/lock-screen skip actions.
                 val playerIndex = exoPlayer?.currentMediaItemIndex ?: -1
                 val mediaIdIndex = mediaItem?.mediaId?.toIntOrNull() ?: -1
-                // Prefer the media item's queue ID only when it still points at a
-                // valid track; otherwise use ExoPlayer's live index. An invalid/stale
-                // ID must never leave the previous song title on screen.
-                val index = if (mediaIdIndex in activeQueueTracks.indices) mediaIdIndex else playerIndex
+                // Resolve by the active item's URI first. Notification/lock-screen
+                // transitions can report a playlist index that differs from our queue
+                // order (especially after shuffle or an external controller skip).
+                val activeUri = mediaItem?.localConfiguration?.uri?.toString()
+                val uriIndex = activeQueueTracks.indexOfFirst { queued ->
+                    queued.streamUrl == activeUri ||
+                        (queued.streamUrl.isNotBlank() && activeUri?.startsWith(queued.streamUrl.substringBefore("?")) == true)
+                }
+                val index = when {
+                    uriIndex in activeQueueTracks.indices -> uriIndex
+                    mediaIdIndex in activeQueueTracks.indices -> mediaIdIndex
+                    playerIndex in activeQueueTracks.indices -> playerIndex
+                    else -> -1
+                }
                 if (index in activeQueueTracks.indices) {
                     currentQueueIndex = index
                     val track = activeQueueTracks[index]
@@ -3368,6 +3663,13 @@ class MainActivity : Activity() {
                     MediaItem.Builder()
                         .setUri(if (i == index) selectedUrl else item.streamUrl)
                         .setMediaId(i.toString())
+                        .setMediaMetadata(
+                            androidx.media3.common.MediaMetadata.Builder()
+                                .setTitle(item.title)
+                                .setArtist(item.artist)
+                                .setArtworkUri(item.artworkUrl?.let { android.net.Uri.parse(it) })
+                                .build()
+                        )
                         .build()
                 }
                 player.setMediaItems(items, index, 0L)
@@ -3808,6 +4110,15 @@ class MainActivity : Activity() {
             window.decorView.systemUiVisibility = previousSystemUiVisibility
         }
         uiHandler.removeCallbacks(progressUpdater)
+        // This executor belongs to the Activity, unlike the foreground playback
+        // service. Stop outstanding artwork lookups when the screen is destroyed
+        // and drop weak view waiters so recreated Activities don't retain stale work.
+        artworkExecutor.shutdownNow()
+        artworkPendingTargets.clear()
+        artworkLoadsInFlight.clear()
+        artworkUrlLookupsInFlight.clear()
+        volumeAnimator?.cancel()
+        volumeAnimator = null
         playerVideoWebView?.let { view ->
             runCatching { view.stopLoading(); view.loadUrl("about:blank"); view.removeAllViews(); view.destroy() }
         }
@@ -4215,6 +4526,10 @@ class MainActivity : Activity() {
             topWeeklyTracks.drop(1).forEachIndexed { index, entry ->
                 addView(text("${index + 2}. ${entry.first}  •  ${recapTrackDuration(entry.second)}", 11f, secondary, false), margin(0, 4, 0, 0))
             }
+            addView(actionButton("▶  View your weekly story").apply {
+                minHeight = dp(46)
+                setOnClickListener { showWeeklyRecapStory(weeklySeconds, topWeeklyTracks) }
+            }, margin(0, 12, 0, 0))
         }, margin(0, 0, 0, 14))
         content.addView(text("Playlists, favourites and listening history.", 13f, secondary, false).apply {
             contentDescription = "Your library: playlists, favourites and listening history"
@@ -4511,6 +4826,8 @@ class MainActivity : Activity() {
     private var jioSaavnEnabled = true
     private var audiusEnabled = true
     private var lyricsServiceEnabled = true
+    private var listenBrainzEnabled = false
+    private var lyricsRomajiEnabled = false
     private var pauseOnHeadphoneDisconnect = true
 
     private fun renderSettings() {
@@ -4643,6 +4960,44 @@ class MainActivity : Activity() {
             setOnClickListener { lyricsServiceEnabled = !lyricsServiceEnabled; getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("integration_lrclib", lyricsServiceEnabled).apply(); render("SETTINGS") }
         }, margin(0, 4, 0, 0))
         content.addView(text("Fetch synced or plain lyrics when available.", 12f, muted, false), margin(4, 4, 0, 8))
+        content.addView(text("LISTENBRAINZ SCROBBLING", 12f, accent, true), margin(0, 22, 0, 8))
+        content.addView(infoPanel("ListenBrainz", "Optionally send your listening history to your free ListenBrainz account. Your token is encrypted with Android Keystore and stays on this device."), margin(0, 0, 0, 8))
+        val listenBrainzTokenInput = EditText(this).apply {
+            hint = "Paste your ListenBrainz user token"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(Color.rgb(35, 35, 40), 12)
+        }
+        content.addView(listenBrainzTokenInput, margin(0, 4, 0, 8))
+        content.addView(actionButton("Save ListenBrainz token").apply {
+            setOnClickListener {
+                val token = listenBrainzTokenInput.text?.toString()?.trim().orEmpty()
+                if (token.length < 16) {
+                    Toast.makeText(this@MainActivity, "Paste a valid ListenBrainz user token", Toast.LENGTH_SHORT).show()
+                } else if (saveListenBrainzToken(token)) {
+                    listenBrainzTokenInput.setText("")
+                    Toast.makeText(this@MainActivity, "ListenBrainz token saved securely", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "Could not secure the token on this device", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, margin(0, 0, 0, 8))
+        content.addView(actionButton(if (listenBrainzEnabled) "✓  ListenBrainz scrobbling: ON" else "ListenBrainz scrobbling: OFF").apply {
+            setOnClickListener {
+                val hasToken = !readListenBrainzToken().isNullOrBlank()
+                if (!listenBrainzEnabled && !hasToken) {
+                    Toast.makeText(this@MainActivity, "Save your ListenBrainz token first", Toast.LENGTH_SHORT).show()
+                } else {
+                    listenBrainzEnabled = !listenBrainzEnabled
+                    getSharedPreferences("melodify_secure_integrations", MODE_PRIVATE).edit().putBoolean("listenbrainz_enabled", listenBrainzEnabled).apply()
+                    render("SETTINGS")
+                }
+            }
+        }, margin(0, 0, 0, 8))
+        content.addView(text("Tracks are submitted after at least half the track or four minutes, whichever comes first. Nothing is uploaded until you enable it.", 12f, muted, false), margin(4, 0, 0, 8))
         if (!jioSaavnEnabled && !audiusEnabled) content.addView(infoPanel("No active music source", "Enable at least one catalogue to search and play tracks."), margin(0, 12, 0, 0))
         content.addView(infoPanel("Privacy", "Search and lyric queries are sent to the selected services. Availability depends on each provider."), margin(0, 12, 0, 0))
     }
@@ -4772,6 +5127,17 @@ class MainActivity : Activity() {
                 render("SETTINGS")
             }
         }, margin(0, 10, 0, 0))
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+            content.addView(actionButton(if (lyricsRomajiEnabled) "✓  Japanese kana to Romaji: ON" else "Japanese kana to Romaji: OFF").apply {
+                contentDescription = "Transliterate Japanese hiragana and katakana lyrics into Romaji"
+                setOnClickListener {
+                    lyricsRomajiEnabled = !lyricsRomajiEnabled
+                    getSharedPreferences("melodify_settings", MODE_PRIVATE).edit().putBoolean("lyrics_romaji_enabled", lyricsRomajiEnabled).apply()
+                    render("SETTINGS")
+                }
+            }, margin(0, 12, 0, 0))
+            content.addView(text("Converts kana in lyrics to Romaji; kanji readings may remain unchanged.", 12f, muted, false), margin(4, 4, 0, 8))
+        }
         content.addView(text("LYRICS TIMING", 11f, accent, true), margin(0, 18, 0, 8))
         content.addView(text("Adjust synced lyrics if they appear early or late. Current offset: ${if (lyricsOffsetMs > 0) "+" else ""}${lyricsOffsetMs} ms", 13f, muted, false))
         val lyricsTimingRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -5854,6 +6220,40 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun transliterateLyricsLine(value: String): String {
+        if (!lyricsRomajiEnabled || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return value
+        return runCatching { android.icu.text.Transliterator.getInstance("Hiragana-Latin; Katakana-Latin").transliterate(value) }.getOrDefault(value)
+    }
+
+    private fun listenBrainzKey(): SecretKey {
+        val alias = "melodify_listenbrainz_token_key"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private fun saveListenBrainzToken(token: String): Boolean = runCatching {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, listenBrainzKey())
+        val payload = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        getSharedPreferences("melodify_secure_integrations", MODE_PRIVATE).edit()
+            .putString("listenbrainz_token_encrypted", Base64.encodeToString(payload, Base64.NO_WRAP)).apply()
+        true
+    }.getOrDefault(false)
+
+    private fun readListenBrainzToken(): String? = runCatching {
+        val encoded = getSharedPreferences("melodify_secure_integrations", MODE_PRIVATE).getString("listenbrainz_token_encrypted", null) ?: return null
+        val payload = Base64.decode(encoded, Base64.NO_WRAP)
+        if (payload.size <= 12) return null
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, listenBrainzKey(), GCMParameterSpec(128, payload.copyOfRange(0, 12)))
+        String(cipher.doFinal(payload.copyOfRange(12, payload.size)), Charsets.UTF_8)
+    }.getOrNull()
+
     private fun updateSyncedLyricsHighlight(positionMs: Long) {
         if (syncedLyricViews.isEmpty() || syncedLyricTimesMs.isEmpty()) return
         val lyricPosition = (positionMs + lyricsOffsetMs).coerceAtLeast(0L)
@@ -5983,7 +6383,7 @@ class MainActivity : Activity() {
                         syncedEntries.sortedBy { it.first }.forEach { (time, lyric) ->
                             syncedLyricTimesMs.add(time)
                             val lineView = TextView(this).apply {
-                                text = lyric
+                                text = transliterateLyricsLine(lyric)
                                 textSize = 14f
                                 gravity = Gravity.CENTER
                                 setTextColor(muted)
@@ -5999,7 +6399,7 @@ class MainActivity : Activity() {
                         updateSyncedLyricsHighlight(exoPlayer?.currentPosition ?: 0L)
                     } else {
                         val lyricsText = TextView(this).apply {
-                            text = plainLines.joinToString("\n").ifBlank { lyrics.trim() }
+                            text = plainLines.joinToString("\n") { transliterateLyricsLine(it) }.ifBlank { transliterateLyricsLine(lyrics.trim()) }
                             textSize = 14f
                             setTextColor(if (lightTheme) Color.DKGRAY else Color.WHITE)
                             setLineSpacing(dp(5).toFloat(), 1f)
