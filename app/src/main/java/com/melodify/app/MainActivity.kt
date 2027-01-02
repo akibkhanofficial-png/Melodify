@@ -3653,38 +3653,33 @@ class MainActivity : Activity() {
         render(currentTab)
         Toast.makeText(this, "Preparing full track...", Toast.LENGTH_SHORT).show()
 
-        // Resolve only the selected JioSaavn rendition off the UI thread.
-        // Keep the original URL as a fallback if the preferred CDN variant is unavailable.
-        Thread {
-            val selectedUrl = if (track.source.equals("JioSaavn", ignoreCase = true)) {
-                resolveSaavnRendition(track.streamUrl, preferredSaavnKbps(true))
-            } else track.streamUrl
-            runOnUiThread {
-                if (requestId != playbackRequestId || isFinishing || isDestroyed) return@runOnUiThread
-                currentStreamUrl = selectedUrl
-                val items = selectedQueue.mapIndexed { i, item ->
-                    MediaItem.Builder()
-                        .setUri(if (i == index) selectedUrl else item.streamUrl)
-                        .setMediaId(i.toString())
-                        .setMediaMetadata(
-                            androidx.media3.common.MediaMetadata.Builder()
-                                .setTitle(item.title)
-                                .setArtist(item.artist)
-                                .setArtworkUri(item.artworkUrl?.let { android.net.Uri.parse(it) })
-                                .build()
-                        )
+        // Use the exact full-track URL returned by the provider.
+        // Do not rewrite the bitrate suffix: some CDN variants can respond successfully
+        // while serving a shorter/preview rendition, causing tracks to end prematurely.
+        val selectedUrl = track.streamUrl
+        if (requestId != playbackRequestId || isFinishing || isDestroyed) return
+        currentStreamUrl = selectedUrl
+        val items = selectedQueue.mapIndexed { i, item ->
+            MediaItem.Builder()
+                .setUri(if (i == index) selectedUrl else item.streamUrl)
+                .setMediaId(i.toString())
+                .setMediaMetadata(
+                    androidx.media3.common.MediaMetadata.Builder()
+                        .setTitle(item.title)
+                        .setArtist(item.artist)
+                        .setArtworkUri(item.artworkUrl?.let { android.net.Uri.parse(it) })
                         .build()
-                }
-                player.setMediaItems(items, index, 0L)
-                player.shuffleModeEnabled = shuffleEnabled
-                player.repeatMode = repeatMode
-                // Promote playback to a foreground service before starting network playback.
-                updatePlaybackNotification()
-                player.prepare()
-                player.play()
-                render(currentTab)
-            }
-        }.start()
+                )
+                .build()
+        }
+        player.setMediaItems(items, index, 0L)
+        player.shuffleModeEnabled = shuffleEnabled
+        player.repeatMode = repeatMode
+        // Promote playback to a foreground service before starting network playback.
+        updatePlaybackNotification()
+        player.prepare()
+        player.play()
+        render(currentTab)
     }
 
     private fun startStream(url: String, title: String = "Online audio") {
