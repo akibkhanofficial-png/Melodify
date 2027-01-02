@@ -154,7 +154,7 @@ class MainActivity : Activity() {
         } else decodeArtwork(bytes)?.let { target.setImageBitmap(it) }
     }
 
-    private val artworkExecutor = Executors.newFixedThreadPool(4)
+    private val artworkExecutor = Executors.newFixedThreadPool(6)
     private val artworkLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
     // Every ImageView waiting for the same URL receives the completed bitmap.
     // Without this fan-out, only the first screen requesting a cover was updated.
