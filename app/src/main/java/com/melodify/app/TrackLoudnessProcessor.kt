@@ -15,6 +15,11 @@ class TrackLoudnessProcessor : BaseAudioProcessor() {
     @Volatile var enabled: Boolean = false
     private var smoothedGain = 1.0
 
+    /** Start the next track without carrying the previous track's gain envelope. */
+    fun resetForTrack() {
+        smoothedGain = 1.0
+    }
+
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         return when (inputAudioFormat.encoding) {
             C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT -> inputAudioFormat
