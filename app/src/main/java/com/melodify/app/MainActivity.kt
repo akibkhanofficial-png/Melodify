@@ -154,7 +154,7 @@ class MainActivity : Activity() {
         } else decodeArtwork(bytes)?.let { target.setImageBitmap(it) }
     }
 
-    private val artworkExecutor = Executors.newFixedThreadPool(3)
+    private val artworkExecutor = Executors.newFixedThreadPool(4)
     private val artworkLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
     // Every ImageView waiting for the same URL receives the completed bitmap.
     // Without this fan-out, only the first screen requesting a cover was updated.
@@ -3221,7 +3221,10 @@ class MainActivity : Activity() {
             target.setImageDrawable(null)
         }
         target.tag = lookupTag
-        artworkUrlLookupCache[key]?.let { cachedUrl ->
+        val persistedArtworkUrl = artworkUrlLookupCache[key]
+            ?: getSharedPreferences("melodify_artwork_lookup", MODE_PRIVATE).getString(key, null)
+        persistedArtworkUrl?.let { cachedUrl ->
+            artworkUrlLookupCache[key] = cachedUrl
             loadArtwork(cachedUrl, target)
             return
         }
@@ -3248,6 +3251,8 @@ class MainActivity : Activity() {
             val targets = artworkLookupPendingTargets.remove(key)?.mapNotNull { it.get() }.orEmpty()
             if (!foundUrl.isNullOrBlank()) {
                 artworkUrlLookupCache[key] = foundUrl
+                getSharedPreferences("melodify_artwork_lookup", MODE_PRIVATE).edit()
+                    .putString(key, foundUrl).apply()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) targets.forEach { imageView ->
                         if (imageView.tag == lookupTag) loadArtwork(foundUrl, imageView)
